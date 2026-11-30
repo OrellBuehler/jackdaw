@@ -6,6 +6,7 @@ struct JackdawApp: App {
 
     init() {
         Task { await CloudSync.shared.start() }
+        Task { @MainActor in WidgetPublisher.shared.start() }
     }
 
     var body: some Scene {

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Jackdaw</string>
     <string name="action_back">Back</string>
     <string name="action_cancel">Cancel</string>
@@ -374,4 +374,21 @@
         <item quantity="one">%d item added</item>
         <item quantity="other">%d items added</item>
     </plurals>
+    <string name="widget_description">What is due, your streak and your daily goal at a glance.</string>
+    <string name="widget_due">due</string>
+    <string name="widget_done">Done</string>
+    <string name="widget_no_packs">No packs</string>
+    <string name="widget_goal_today" tools:ignore="PluralsCandidate">%1$d of %2$d today</string>
+    <string name="widget_goal_short" translatable="false">%1$d/%2$d</string>
+    <plurals name="widget_streak">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="widget_reviews_due">
+        <item quantity="one">review due</item>
+        <item quantity="other">reviews due</item>
+    </plurals>
+    <string name="widget_preview_due" translatable="false">12</string>
+    <string name="widget_preview_streak" translatable="false">5</string>
+    <string name="widget_preview_goal" translatable="false">8/20</string>
 </resources>

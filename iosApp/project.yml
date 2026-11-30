@@ -11,14 +11,9 @@ settings:
     SWIFT_VERSION: '6.0'
     CODE_SIGNING_ALLOWED: 'NO'
     GENERATE_INFOPLIST_FILE: 'YES'
+    # The app and the widget extension must carry the same version and build number.
     MARKETING_VERSION: '1.0'
     CURRENT_PROJECT_VERSION: '1'
-    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-    INFOPLIST_KEY_UIApplicationSceneManifest_Generation: 'YES'
-    INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: 'YES'
-    INFOPLIST_KEY_UILaunchScreen_Generation: 'YES'
-    INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: 'UIInterfaceOrientationPortrait'
     INFOPLIST_KEY_CFBundleDisplayName: Jackdaw
 
 targets:
@@ -29,12 +24,20 @@ targets:
       - path: Jackdaw
         excludes:
           - Jackdaw.entitlements
+      - path: WidgetShared
     settings:
       base:
         TARGETED_DEVICE_FAMILY: '1'
         PRODUCT_BUNDLE_IDENTIFIER: ch.orellbuehler.jackdaw
-        # iCloud (CloudKit) and push for sync. Device SDK only: the unsigned simulator build used by CI has no
-        # provisioning profile, and the app disables sync there (see CloudSync.isSupported).
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: 'YES'
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: 'YES'
+        INFOPLIST_KEY_UILaunchScreen_Generation: 'YES'
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: 'UIInterfaceOrientationPortrait'
+        # iCloud (CloudKit) and push for sync, and the App Group shared with the widgets. Device SDK only: the
+        # unsigned simulator build used by CI has no provisioning profile, and the app disables sync there (see
+        # CloudSync.isSupported) and writes no widget data when the group container is missing (WidgetShelf).
         'CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]': Jackdaw/Jackdaw.entitlements
         # Link the KMP shared framework. Gradle builds it and stages it under
         # shared/build/xcode-frameworks/<configuration>/<sdk>/ (see the shared
@@ -91,3 +94,32 @@ targets:
     dependencies:
       - framework: '../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)/shared.framework'
         embed: false
+      - target: JackdawWidgets
+
+  # Home screen and lock screen widgets. The extension does not link the shared framework: the app writes a
+  # WidgetInfo snapshot (WidgetShared/) as JSON into the App Group container and the extension only reads it.
+  JackdawWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: JackdawWidgets
+        excludes:
+          - JackdawWidgets.entitlements
+      - path: WidgetShared
+      - path: Jackdaw/Support/Brand.swift
+      - path: Jackdaw/Support/L10n.swift
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: '1'
+        PRODUCT_BUNDLE_IDENTIFIER: ch.orellbuehler.jackdaw.widgets
+        SKIP_INSTALL: 'YES'
+        # App Group only, device SDK only, like the app's entitlements.
+        'CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]': JackdawWidgets/JackdawWidgets.entitlements
+    info:
+      path: JackdawWidgets/Info.plist
+      properties:
+        CFBundleLocalizations:
+          - en
+          - de
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

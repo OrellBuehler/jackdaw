@@ -10,9 +10,11 @@
 	     temporary keychain and installs the App Store provisioning profile
 	     before export; export then re-signs the app with them. teamID is not
 	     stored here: the workflow injects it from the APPLE_TEAM_ID secret.
-	     The profile name below must match the name of the App Store
-	     provisioning profile created for ch.orellbuehler.jackdaw in the Apple
-	     Developer portal (the profile stored in IOS_PROFILE_APP_BASE64). -->
+	     The profile names below must match the names of the App Store
+	     provisioning profiles created in the Apple Developer portal: the
+	     app's for ch.orellbuehler.jackdaw (stored in IOS_PROFILE_APP_BASE64)
+	     and the widget extension's for ch.orellbuehler.jackdaw.widgets
+	     (stored in IOS_PROFILE_WIDGETS_BASE64). -->
 	<key>signingStyle</key>
 	<string>manual</string>
 	<key>signingCertificate</key>
@@ -21,6 +23,8 @@
 	<dict>
 		<key>ch.orellbuehler.jackdaw</key>
 		<string>Jackdaw App Store</string>
+		<key>ch.orellbuehler.jackdaw.widgets</key>
+		<string>Jackdaw Widgets App Store</string>
 	</dict>
 	<!-- The build number is set explicitly in CI (CURRENT_PROJECT_VERSION from
 	     the run number); don't let export rewrite it. -->

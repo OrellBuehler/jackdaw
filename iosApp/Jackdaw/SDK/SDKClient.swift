@@ -55,6 +55,13 @@ final class SDKClient: @unchecked Sendable {
         }
     }
 
+    func watchWidget(deliver: @MainActor @Sendable (WidgetInfo) -> Void) async {
+        for await snapshot in sdk.observeWidgetSnapshot() {
+            let mapped = Mapping.widget(snapshot)
+            await deliver(mapped)
+        }
+    }
+
     func refresh() {
         sdk.refresh()
     }

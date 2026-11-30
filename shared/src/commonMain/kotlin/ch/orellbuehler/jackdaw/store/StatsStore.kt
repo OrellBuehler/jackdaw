@@ -24,12 +24,7 @@ internal class StatsStore(
             if (run > longest) longest = run
             previous = day
         }
-        var current = 0
-        var cursor = if (today in byDay) today else today - 1
-        while (cursor in byDay) {
-            current++
-            cursor--
-        }
+        val current = currentStreak(byDay.keys, today)
 
         val totalReviews = rows.sumOf { it.reviews }
         val totalCorrect = rows.sumOf { it.correct_count }
@@ -62,4 +57,17 @@ internal class StatsStore(
         const val DEFAULT_DAYS = 91
         private const val MAX_DAYS = 730
     }
+}
+
+internal fun currentStreak(
+    activeDays: Set<Int>,
+    today: Int,
+): Int {
+    var current = 0
+    var cursor = if (today in activeDays) today else today - 1
+    while (cursor in activeDays) {
+        current++
+        cursor--
+    }
+    return current
 }

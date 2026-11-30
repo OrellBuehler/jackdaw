@@ -195,6 +195,23 @@ data class Stats(
     val activity: List<DayActivity>,
 )
 
+data class WidgetSnapshot(
+    val packCount: Int,
+    val dueCount: Int,
+    val streak: Int,
+    val reviewsToday: Int,
+    val dailyGoal: Int,
+    val forecast: List<WidgetForecast>,
+    val forecastUntil: Long,
+)
+
+data class WidgetForecast(
+    val at: Long,
+    val dueCount: Int,
+    val streak: Int,
+    val reviewsToday: Int,
+)
+
 enum class ThemePreference {
     SYSTEM,
     LIGHT,

@@ -246,9 +246,10 @@ jobs:
           IOS_DIST_CERT_P12_BASE64: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
           IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
           IOS_PROFILE_APP_BASE64: ${{ secrets.IOS_PROFILE_APP_BASE64 }}
+          IOS_PROFILE_WIDGETS_BASE64: ${{ secrets.IOS_PROFILE_WIDGETS_BASE64 }}
         run: |
           missing=""
-          for name in APP_STORE_CONNECT_API_KEY_BASE64 APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APPLE_TEAM_ID IOS_DIST_CERT_P12_BASE64 IOS_DIST_CERT_PASSWORD IOS_PROFILE_APP_BASE64; do
+          for name in APP_STORE_CONNECT_API_KEY_BASE64 APP_STORE_CONNECT_KEY_ID APP_STORE_CONNECT_ISSUER_ID APPLE_TEAM_ID IOS_DIST_CERT_P12_BASE64 IOS_DIST_CERT_PASSWORD IOS_PROFILE_APP_BASE64 IOS_PROFILE_WIDGETS_BASE64; do
             if [ -z "${!name}" ]; then
               missing="$missing $name"
             fi
@@ -261,21 +262,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # Export signs manually against the profile kept in a secret. Compare it
-      # with the export options and the app's entitlements first: an expired,
-      # misnamed or stale profile otherwise fails the job ~25 minutes in with a
-      # bare "doesn't include the <entitlement> entitlement".
-      - name: Check provisioning profile
+      # Export signs manually against the profiles kept in secrets: the app's and
+      # the widget extension's. Compare them with the export options and the
+      # entitlements first: an expired, misnamed or stale profile otherwise fails
+      # the job ~25 minutes in with a bare "doesn't include the <entitlement>
+      # entitlement".
+      - name: Check provisioning profiles
         working-directory: iosApp
         env:
           PROFILE_APP_BASE64: ${{ secrets.IOS_PROFILE_APP_BASE64 }}
+          PROFILE_WIDGETS_BASE64: ${{ secrets.IOS_PROFILE_WIDGETS_BASE64 }}
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
-          BUNDLE_ID=ch.orellbuehler.jackdaw
-          ENTITLEMENTS=Jackdaw/Jackdaw.entitlements
-          prof="$RUNNER_TEMP/pf.mobileprovision"
-          plist="$RUNNER_TEMP/pf.plist"
+          APP_GROUP=group.ch.orellbuehler.jackdaw
           failed=0
 
           # <key> names out of an xml1 dump. plutil's json converter refuses
@@ -285,67 +285,98 @@ jobs:
             { grep -o '<key>[^<]*</key>' || true; } | sed 's/<[^>]*>//g' | sort -u
           }
 
-          echo "$PROFILE_APP_BASE64" | base64 -d > "$prof"
-          security cms -D -i "$prof" > "$plist"
+          # check_profile <base64> <bundle id> <entitlements file> <secret name>
+          # Checks what every profile needs and leaves the decoded profile in
+          # $RUNNER_TEMP/<bundle id>.plist for the checks that only apply to one.
+          check_profile() {
+            local encoded="$1" bundle_id="$2" entitlements="$3" secret="$4"
+            local prof="$RUNNER_TEMP/$bundle_id.mobileprovision"
+            local plist="$RUNNER_TEMP/$bundle_id.plist"
+            local bad=0
 
-          expires=$(plutil -extract ExpirationDate raw -o - "$plist" 2>/dev/null || true)
-          if [ -n "$expires" ] && [ "$(date -u +%Y-%m-%d)" \> "${expires%%T*}" ]; then
-            echo "::error::Provisioning profile expired on $expires"
-            failed=1
-          fi
+            echo "$encoded" | base64 -d > "$prof"
+            security cms -D -i "$prof" > "$plist"
 
-          actual_name=$(plutil -extract Name raw -o - "$plist")
-          expected_name=$(/usr/libexec/PlistBuddy -c "Print :provisioningProfiles:$BUNDLE_ID" ExportOptions.plist)
-          if [ "$actual_name" != "$expected_name" ]; then
-            echo "::error::Profile is named '$actual_name' but ExportOptions.plist expects '$expected_name'"
-            failed=1
-          fi
+            local expires actual_name expected_name app_id requested granted missing groups
+            expires=$(plutil -extract ExpirationDate raw -o - "$plist" 2>/dev/null || true)
+            if [ -n "$expires" ] && [ "$(date -u +%Y-%m-%d)" \> "${expires%%T*}" ]; then
+              echo "::error::Provisioning profile for $bundle_id expired on $expires"
+              bad=1
+            fi
 
-          app_id=$(plutil -extract Entitlements.application-identifier raw -o - "$plist" 2>/dev/null || true)
-          if [ "$app_id" != "$TEAM_ID.$BUNDLE_ID" ]; then
-            echo "::error::Profile is for '$app_id', expected '$TEAM_ID.$BUNDLE_ID'"
-            failed=1
-          fi
+            actual_name=$(plutil -extract Name raw -o - "$plist")
+            expected_name=$(/usr/libexec/PlistBuddy -c "Print :provisioningProfiles:$bundle_id" ExportOptions.plist)
+            if [ "$actual_name" != "$expected_name" ]; then
+              echo "::error::Profile in $secret is named '$actual_name' but ExportOptions.plist expects '$expected_name'"
+              bad=1
+            fi
 
-          # Every entitlement the app requests must be granted by the profile;
-          # the profile carrying extras is fine. Skipped while the app has no
-          # entitlements file.
-          if [ -f "$ENTITLEMENTS" ]; then
-            requested=$(plutil -convert xml1 -o - "$ENTITLEMENTS" | keys_of)
+            app_id=$(plutil -extract Entitlements.application-identifier raw -o - "$plist" 2>/dev/null || true)
+            if [ "$app_id" != "$TEAM_ID.$bundle_id" ]; then
+              echo "::error::Profile in $secret is for '$app_id', expected '$TEAM_ID.$bundle_id'"
+              bad=1
+            fi
+
+            # Every entitlement the target requests must be granted by the
+            # profile; the profile carrying extras is fine.
+            requested=$(plutil -convert xml1 -o - "$entitlements" | keys_of)
             granted=$(plutil -extract Entitlements xml1 -o - "$plist" | keys_of)
             missing=$(comm -23 <(echo "$requested") <(echo "$granted"))
             if [ -n "$missing" ]; then
-              echo "::error::Profile is missing entitlements: $(echo "$missing" | tr '\n' ' ')"
-              failed=1
+              echo "::error::Profile for $bundle_id is missing entitlements: $(echo "$missing" | tr '\n' ' ')"
+              bad=1
             fi
 
-            # Names alone are not enough for iCloud and push: the profile must
-            # grant the app's CloudKit container and the production push
-            # environment (an App Store profile always carries `production`).
-            container=$(/usr/libexec/PlistBuddy -c "Print :com.apple.developer.icloud-container-identifiers:0" "$ENTITLEMENTS")
-            granted_containers=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.icloud-container-identifiers" "$plist" 2>/dev/null || true)
-            if ! echo "$granted_containers" | grep -qF "$container"; then
-              echo "::error::Profile does not grant the iCloud container $container. Add it to the App ID, then recreate the profile."
-              failed=1
+            # The app and the widgets share their data through the App Group:
+            # the name alone is not enough, the profile must grant this group.
+            groups=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.security.application-groups" "$plist" 2>/dev/null || true)
+            if ! echo "$groups" | grep -qF "$APP_GROUP"; then
+              echo "::error::Profile for $bundle_id does not grant the App Group $APP_GROUP. Enable App Groups on the App ID $bundle_id, assign the group, then recreate the profile."
+              bad=1
             fi
-            granted_services=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.icloud-services" "$plist" 2>/dev/null || true)
-            # App Store profiles grant every iCloud service as `*`.
-            if ! echo "$granted_services" | grep -qE 'CloudKit|\*'; then
-              echo "::error::Profile does not grant the CloudKit service."
+
+            if [ "$bad" -ne 0 ]; then
+              echo "::error::Recreate the App Store profile for $bundle_id named '$expected_name' in the Apple Developer portal, then update the secret: openssl base64 -A -in <profile>.mobileprovision | gh secret set $secret"
               failed=1
+            else
+              echo "ok: profile '$actual_name' for $bundle_id (expires $expires)"
             fi
-            profile_aps=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:aps-environment" "$plist" 2>/dev/null || true)
-            if [ "$profile_aps" != "production" ]; then
-              echo "::error::Profile has aps-environment '$profile_aps', expected 'production'."
-              failed=1
-            fi
+          }
+
+          check_profile "$PROFILE_APP_BASE64" ch.orellbuehler.jackdaw Jackdaw/Jackdaw.entitlements IOS_PROFILE_APP_BASE64
+          check_profile "$PROFILE_WIDGETS_BASE64" ch.orellbuehler.jackdaw.widgets JackdawWidgets/JackdawWidgets.entitlements IOS_PROFILE_WIDGETS_BASE64
+
+          # Names alone are not enough for iCloud and push either: the app's
+          # profile must grant its CloudKit container and the production push
+          # environment (an App Store profile always carries `production`).
+          ENTITLEMENTS=Jackdaw/Jackdaw.entitlements
+          plist="$RUNNER_TEMP/ch.orellbuehler.jackdaw.plist"
+          app_bad=0
+          container=$(/usr/libexec/PlistBuddy -c "Print :com.apple.developer.icloud-container-identifiers:0" "$ENTITLEMENTS")
+          granted_containers=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.icloud-container-identifiers" "$plist" 2>/dev/null || true)
+          if ! echo "$granted_containers" | grep -qF "$container"; then
+            echo "::error::Profile does not grant the iCloud container $container. Add it to the App ID, then recreate the profile."
+            app_bad=1
+          fi
+          granted_services=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.icloud-services" "$plist" 2>/dev/null || true)
+          # App Store profiles grant every iCloud service as `*`.
+          if ! echo "$granted_services" | grep -qE 'CloudKit|\*'; then
+            echo "::error::Profile does not grant the CloudKit service."
+            app_bad=1
+          fi
+          profile_aps=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:aps-environment" "$plist" 2>/dev/null || true)
+          if [ "$profile_aps" != "production" ]; then
+            echo "::error::Profile has aps-environment '$profile_aps', expected 'production'."
+            app_bad=1
+          fi
+          if [ "$app_bad" -ne 0 ]; then
+            echo "::error::Recreate the App Store profile for ch.orellbuehler.jackdaw in the Apple Developer portal, then update the secret: openssl base64 -A -in Jackdaw_App_Store.mobileprovision | gh secret set IOS_PROFILE_APP_BASE64"
+            failed=1
+          else
+            echo "ok: the app's profile grants $container, CloudKit and production push"
           fi
 
-          if [ "$failed" -ne 0 ]; then
-            echo "::error::Recreate the App Store profile for $BUNDLE_ID named '$expected_name' in the Apple Developer portal, then update the secret: openssl base64 -A -in Jackdaw_App_Store.mobileprovision | gh secret set IOS_PROFILE_APP_BASE64"
-            exit 1
-          fi
-          echo "ok: profile '$actual_name' (expires $expires)"
+          [ "$failed" -eq 0 ] || exit 1
 
       - name: Set up the Xcode runner
         uses: ./.github/actions/ios-setup
@@ -452,13 +483,15 @@ jobs:
           ASC_PRIVATE_KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_"$ASC_KEY_ID".p8 \
             node scripts/ios/revoke-ci-certs.mjs --apply
 
-      - name: Import distribution certificate and profile
+      - name: Import distribution certificate and profiles
         env:
           DIST_CERT_P12_BASE64: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
           DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
           PROFILE_APP_BASE64: ${{ secrets.IOS_PROFILE_APP_BASE64 }}
+          PROFILE_WIDGETS_BASE64: ${{ secrets.IOS_PROFILE_WIDGETS_BASE64 }}
         # Manual export signing needs our Apple Distribution identity in a
-        # keychain and the App Store profile installed where xcodebuild looks.
+        # keychain and the App Store profiles of the app and the widget
+        # extension installed where xcodebuild looks.
         # A throwaway keychain keeps the private key off the persistent runner.
         run: |
           set -euo pipefail
@@ -479,19 +512,21 @@ jobs:
           # shellcheck disable=SC2046 # the existing keychains are a plain word list
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | sed 's/"//g')
 
-          TMP="$(mktemp "$RUNNER_TEMP"/prof.XXXXXX)"
-          echo "$PROFILE_APP_BASE64" | base64 -d > "$TMP"
-          UUID="$(security cms -D -i "$TMP" | plutil -extract UUID raw -o - -)"
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          cp "$TMP" "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
-          echo "installed profile $UUID"
+          for encoded in "$PROFILE_APP_BASE64" "$PROFILE_WIDGETS_BASE64"; do
+            TMP="$(mktemp "$RUNNER_TEMP"/prof.XXXXXX)"
+            echo "$encoded" | base64 -d > "$TMP"
+            UUID="$(security cms -D -i "$TMP" | plutil -extract UUID raw -o - -)"
+            cp "$TMP" "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+            echo "installed profile $UUID"
+          done
 
           security find-identity -v -p codesigning "$KEYCHAIN"
 
       - name: Export IPA
         working-directory: iosApp
         # Manual signing: export re-signs using the Apple Distribution identity
-        # imported above and the profile named in ExportOptions.plist. No
+        # imported above and the profiles named in ExportOptions.plist. No
         # -allowProvisioningUpdates / API key here — that path used the flaky
         # cloud-managed distribution certificate.
         run: |
@@ -511,12 +546,16 @@ jobs:
           unzip -q -o "$IPA" -d "$RUNNER_TEMP/verify"
           set -- "$RUNNER_TEMP"/verify/Payload/*.app
           APP="$1"
-          AUTH=$(codesign -dvv "$APP" 2>&1 | grep '^Authority=' | head -n1 || true)
-          echo "$AUTH"
-          case "$AUTH" in
-            *"Apple Distribution"*) echo "OK: distribution-signed" ;;
-            *) echo "::error::Exported app is not distribution-signed: ${AUTH:-<none>}"; exit 1 ;;
-          esac
+          APPEX="$APP/PlugIns/JackdawWidgets.appex"
+          [ -d "$APPEX" ] || { echo "::error::The exported app has no widget extension (PlugIns/JackdawWidgets.appex)."; exit 1; }
+          for bundle in "$APP" "$APPEX"; do
+            AUTH=$(codesign -dvv "$bundle" 2>&1 | grep '^Authority=' | head -n1 || true)
+            echo "$(basename "$bundle"): $AUTH"
+            case "$AUTH" in
+              *"Apple Distribution"*) echo "OK: distribution-signed" ;;
+              *) echo "::error::Exported $(basename "$bundle") is not distribution-signed: ${AUTH:-<none>}"; exit 1 ;;
+            esac
+          done
 
           # The store build must carry the iCloud and push entitlements, with
           # push on `production`. Xcode rewrites the `development` value from
@@ -549,8 +588,19 @@ jobs:
             echo "::error::Exported app has icloud-container-environment '$env', expected 'Production'."
             failed=1
           fi
+
+          # Both the app and the widget extension need the App Group: it is
+          # where the app leaves the numbers the widgets show.
+          for bundle in "$APP" "$APPEX"; do
+            BUNDLE_ENT="$RUNNER_TEMP/$(basename "$bundle").entitlements.plist"
+            codesign -d --entitlements :- "$bundle" > "$BUNDLE_ENT" 2>/dev/null || true
+            if ! /usr/libexec/PlistBuddy -c "Print :com.apple.security.application-groups" "$BUNDLE_ENT" 2>/dev/null | grep -qF "group.ch.orellbuehler.jackdaw"; then
+              echo "::error::Exported $(basename "$bundle") lacks the App Group group.ch.orellbuehler.jackdaw."
+              failed=1
+            fi
+          done
           [ "$failed" -eq 0 ] || exit 1
-          echo "OK: iCloud/CloudKit and production push entitlements present"
+          echo "OK: iCloud/CloudKit, production push and App Group entitlements present"
 
       - name: Upload to TestFlight
         env:

@@ -19,6 +19,7 @@ captures/
 *.xcodeproj
 xcuserdata/
 iosApp/Jackdaw/Info.plist
+iosApp/JackdawWidgets/Info.plist
 iosApp/build/
 *.xcresult
 *.mobileprovision

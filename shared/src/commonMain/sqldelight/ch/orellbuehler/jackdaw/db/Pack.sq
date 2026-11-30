@@ -62,6 +62,9 @@ SELECT * FROM pack WHERE id = ?;
 selectPacks:
 SELECT * FROM pack ORDER BY title COLLATE NOCASE, id;
 
+countPacks:
+SELECT COUNT(*) FROM pack;
+
 deletePack:
 DELETE FROM pack WHERE id = ?;
 

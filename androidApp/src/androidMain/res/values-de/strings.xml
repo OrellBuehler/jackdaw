@@ -373,4 +373,17 @@
         <item quantity="one">%d Eintrag hinzugefügt</item>
         <item quantity="other">%d Einträge hinzugefügt</item>
     </plurals>
+    <string name="widget_description">Was fällig ist, deine Serie und dein Tagesziel auf einen Blick.</string>
+    <string name="widget_due">fällig</string>
+    <string name="widget_done">Erledigt</string>
+    <string name="widget_no_packs">Keine Packs</string>
+    <string name="widget_goal_today">%1$d von %2$d heute</string>
+    <plurals name="widget_streak">
+        <item quantity="one">%d Tag</item>
+        <item quantity="other">%d Tage</item>
+    </plurals>
+    <plurals name="widget_reviews_due">
+        <item quantity="one">Wiederholung fällig</item>
+        <item quantity="other">Wiederholungen fällig</item>
+    </plurals>
 </resources>
