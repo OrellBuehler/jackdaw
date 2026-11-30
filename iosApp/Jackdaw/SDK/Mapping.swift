@@ -96,6 +96,31 @@ enum Mapping {
         )
     }
 
+    static func widget(_ s: WidgetSnapshot) -> WidgetInfo {
+        WidgetInfo(
+            packCount: Int(s.packCount),
+            dailyGoal: Int(s.dailyGoal),
+            counts: widgetCounts(due: s.dueCount, streak: s.streak, reviews: s.reviewsToday),
+            forecast: s.forecast.map { widgetChange($0) },
+            forecastUntil: instant(s.forecastUntil)
+        )
+    }
+
+    static func widgetChange(_ f: WidgetForecast) -> WidgetInfo.Change {
+        WidgetInfo.Change(
+            at: instant(f.at),
+            counts: widgetCounts(due: f.dueCount, streak: f.streak, reviews: f.reviewsToday)
+        )
+    }
+
+    static func widgetCounts(due: Int32, streak: Int32, reviews: Int32) -> WidgetInfo.Counts {
+        WidgetInfo.Counts(dueCount: Int(due), streak: Int(streak), reviewsToday: Int(reviews))
+    }
+
+    static func instant(_ millis: Int64) -> Date {
+        Date(timeIntervalSince1970: Double(millis) / 1000)
+    }
+
     static func figure(_ f: Figure) -> FigureInfo {
         FigureInfo(html: f.html(textColor: nil), alt: f.alt, aspectRatio: f.aspectRatio, isMap: f.isMap)
     }

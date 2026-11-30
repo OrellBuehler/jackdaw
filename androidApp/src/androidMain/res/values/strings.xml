@@ -374,4 +374,13 @@
         <item quantity="one">%d item added</item>
         <item quantity="other">%d items added</item>
     </plurals>
+    <string name="widget_description">What is due, your streak and your daily goal at a glance.</string>
+    <string name="widget_due">due</string>
+    <plurals name="widget_reviews_due">
+        <item quantity="one">review due</item>
+        <item quantity="other">reviews due</item>
+    </plurals>
+    <string name="widget_preview_due" translatable="false">12</string>
+    <string name="widget_preview_streak" translatable="false">5</string>
+    <string name="widget_preview_goal" translatable="false">8 / 20</string>
 </resources>

@@ -118,6 +118,8 @@ android {
         implementation(libs.lifecycle.viewmodel.compose)
         implementation(libs.kotlinx.datetime)
         implementation(libs.reorderable)
+        implementation(libs.glance.appwidget)
+        implementation(libs.glance.material3)
         debugImplementation(libs.compose.ui.tooling)
         testImplementation(libs.kotlin.test)
         testImplementation(libs.kotlin.test.junit)

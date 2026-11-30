@@ -68,6 +68,7 @@ Free, no ads, no account, no analytics, no servers of ours.
 | **Edit**             | Change a pack's title and description, and edit, add or delete items on the device                                                                                               |
 | **Pack updates**     | Importing a newer revision of a pack keeps the progress on items that still exist ([spec section 4.2](format/README.md#42-updating-a-pack))                                      |
 | **Sync**             | iOS: the same packs, progress and goals on every device signed in to the same iCloud account. Android is local-only                                                              |
+| **Widgets**          | Home screen widgets on both platforms and lock screen widgets on iPhone: what is due, the streak and the daily goal at a glance                                                  |
 | **Languages**        | English and German, light and dark theme                                                                                                                                         |
 
 ## How it fits together
@@ -142,7 +143,7 @@ To check a pack on a computer first: `pip install jsonschema`, then `python3 for
 |---|---|
 | `shared/` | Kotlin Multiplatform core: pack reader, scheduler, study sessions, SQLDelight storage. Entry point `JackdawSdk`; reference in [`shared/README.md`](shared/README.md). On iOS it is the `shared` framework (via SKIE). |
 | `androidApp/` | Android app: Jetpack Compose and Material 3. |
-| `iosApp/` | iOS app: SwiftUI. The Xcode project is generated from `project.yml` with XcodeGen. Only `iosApp/Jackdaw/SDK/` talks to `shared`; the CloudKit sync layer is `SDK/Sync/`, its schema `cloudkit/schema.ckdb`. |
+| `iosApp/` | iOS app: SwiftUI. The Xcode project is generated from `project.yml` with XcodeGen. Only `iosApp/Jackdaw/SDK/` talks to `shared`; the CloudKit sync layer is `SDK/Sync/`, its schema `cloudkit/schema.ckdb`. The widget extension is `JackdawWidgets/`, the types it shares with the app are in `WidgetShared/`. |
 | `format/` | The pack format: specification, schema, validator, test vectors, authoring guide, examples. |
 | `brand/` | Logo and symbol (SVG). |
 | `scripts/ios/` | Helpers for the iOS release job and the CloudKit schema check. |
@@ -209,6 +210,25 @@ With a Mac, `xcrun cktool import-schema --team-id <TEAM_ID> --container-id iClou
 
 Before the first sync build also make sure the App ID `ch.orellbuehler.jackdaw` has **iCloud (CloudKit)** with the container `iCloud.ch.orellbuehler.jackdaw` assigned, and **Push Notifications**, and that the App Store profile `Jackdaw App Store` was regenerated after that (the release job compares the profile with `Jackdaw.entitlements` and stops with a clear message otherwise).
 
+## Widgets
+
+Both apps have a home screen widget that shows the number of reviews due now, the streak and the progress towards the daily goal, and opens the app when tapped. The numbers come from `JackdawSdk.widgetSnapshot()` ([`shared/README.md`](shared/README.md#widgets)), the same definitions as the library and the stats, and the snapshot forecasts how they change until the end of the day after tomorrow (reviews that become due, the day rolling over), so a widget stays right without the app running.
+
+- **Android**: a Jetpack Glance widget (`androidApp/.../ui/widget/`) with layouts for small and wide sizes, Material You colours from Android 12 (the brand colours before) and a picker preview. The app updates it whenever the numbers change. An inexact alarm at the next change in the forecast, the system's time, time zone and locale broadcasts and a three-hourly system update as a fallback keep it current while the app is closed.
+- **iOS**: the WidgetKit extension `JackdawWidgets` (`ch.orellbuehler.jackdaw.widgets`) for the home screen (small, medium) and the lock screen (circular, rectangular, inline). It does not link `shared`: the app writes the snapshot as JSON (`iosApp/WidgetShared/WidgetInfo.swift`) into the App Group `group.ch.orellbuehler.jackdaw` whenever it changes and asks WidgetKit to reload; the extension only reads that file and builds its timeline from the forecast. Like iCloud, the App Group entitlement is applied to device builds only (`JackdawWidgets/JackdawWidgets.entitlements`, `Jackdaw/Jackdaw.entitlements`): without a group container (simulator, CI) the app writes nothing and the widget says "Open Jackdaw".
+
+### Set up the widget extension in the Apple Developer portal (once)
+
+The extension is signed with its own App ID and App Store profile, and both App IDs need the App Group. Before the first release with widgets, in [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list):
+
+1. **Register the App Group**: Identifiers, "+", **App Groups**, identifier `group.ch.orellbuehler.jackdaw`, description "Jackdaw".
+2. **Register the widget App ID**: Identifiers, "+", **App IDs**, type App, explicit bundle ID `ch.orellbuehler.jackdaw.widgets`, description "Jackdaw Widgets". Enable **App Groups**, save, then choose "Configure" next to App Groups and select `group.ch.orellbuehler.jackdaw`.
+3. **Add the group to the app's App ID**: open `ch.orellbuehler.jackdaw`, enable **App Groups** (iCloud and Push Notifications stay on), "Configure", select `group.ch.orellbuehler.jackdaw`, save. This makes the existing profile invalid.
+4. **Regenerate the app profile**: Profiles, open `Jackdaw App Store`, "Edit", keep the name and the Apple Distribution certificate, save, download, then `openssl base64 -A -in Jackdaw_App_Store.mobileprovision | gh secret set IOS_PROFILE_APP_BASE64`.
+5. **Create the widget profile**: Profiles, "+", **App Store Connect** (distribution), App ID `ch.orellbuehler.jackdaw.widgets`, the same Apple Distribution certificate as the app, name exactly `Jackdaw Widgets App Store` (the name `iosApp/ExportOptions.plist` refers to), download, then `openssl base64 -A -in Jackdaw_Widgets_App_Store.mobileprovision | gh secret set IOS_PROFILE_WIDGETS_BASE64`.
+
+App Store Connect needs nothing new: the extension ships inside the app's build. The release job checks both profiles before it builds (name, App ID, expiry, every requested entitlement, the App Group, and for the app the iCloud container and production push) and stops with a message that names the profile and the secret to fix.
+
 ## Continuous integration
 
 | Workflow | Runs on | What it does |
@@ -226,7 +246,7 @@ Every store build belongs to a [GitHub release](https://github.com/OrellBuehler/
 
 - **Versions**: the tag without `v` is the Android `versionName` and the iOS `MARKETING_VERSION`. The workflow run number is the iOS build number and is folded into the Android `versionCode` (`(major*10000 + minor*100 + patch) * 1000 + run number`), so re-runs always increase.
 - **Android job**: builds a signed AAB and APK, uploads both as workflow artifacts, attaches them to the GitHub release as `jackdaw-<version>.apk` and `.aab`, and uploads the AAB to the Google Play internal testing track when `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` is set.
-- **iOS job**: checks the stored provisioning profile (including the iCloud container and production push), builds the shared release framework, archives with App Store Connect API key cloud signing, removes the development certificates that cloud signing created, exports with manual signing (Apple Distribution certificate and the stored profile), verifies the signature and the exported entitlements (iCloud, CloudKit, `aps-environment` = `production`) and uploads to TestFlight. The IPA is kept as workflow artifact.
+- **iOS job**: checks the stored provisioning profiles of the app and the widget extension (including the App Group, the iCloud container and production push), builds the shared release framework, archives with App Store Connect API key cloud signing, removes the development certificates that cloud signing created, exports with manual signing (Apple Distribution certificate and the stored profiles), verifies the signatures and the exported entitlements (iCloud, CloudKit, `aps-environment` = `production`, the App Group in the app and the extension) and uploads to TestFlight. The IPA is kept as workflow artifact.
 
 A job whose required secrets are missing fails in its first step and names them. No repository variables are used.
 
@@ -244,8 +264,9 @@ A job whose required secrets are missing fails in its first step and names them.
 | `IOS_DIST_CERT_P12_BASE64` | iOS | Apple Distribution certificate with private key, exported as `.p12`, base64 on one line |
 | `IOS_DIST_CERT_PASSWORD` | iOS | Password of the `.p12` |
 | `IOS_PROFILE_APP_BASE64` | iOS | App Store provisioning profile for `ch.orellbuehler.jackdaw`, base64 on one line: `openssl base64 -A -in Jackdaw_App_Store.mobileprovision \| gh secret set IOS_PROFILE_APP_BASE64` |
+| `IOS_PROFILE_WIDGETS_BASE64` | iOS | App Store provisioning profile `Jackdaw Widgets App Store` for the widget extension `ch.orellbuehler.jackdaw.widgets`, base64 on one line: `openssl base64 -A -in Jackdaw_Widgets_App_Store.mobileprovision \| gh secret set IOS_PROFILE_WIDGETS_BASE64` (see "Set up the widget extension") |
 
-One-time iOS setup: register the App ID `ch.orellbuehler.jackdaw`, create the app in App Store Connect, and create the App Store provisioning profile with the exact name `Jackdaw App Store` (the name `iosApp/ExportOptions.plist` refers to). The profile must include iCloud (CloudKit) with the app's container and Push Notifications (see "iCloud sync"). If the app gains capabilities later, regenerate the profile and update the secret.
+One-time iOS setup: register the App ID `ch.orellbuehler.jackdaw`, create the app in App Store Connect, and create the App Store provisioning profile with the exact name `Jackdaw App Store` (the name `iosApp/ExportOptions.plist` refers to). The profile must include iCloud (CloudKit) with the app's container, Push Notifications (see "iCloud sync") and the App Group; the widget extension needs its own App ID and profile `Jackdaw Widgets App Store` (see "Widgets"). If the app gains capabilities later, regenerate the profiles and update the secrets.
 
 ## Status
 

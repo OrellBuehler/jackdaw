@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="window_background">#14111F</color>
+    <color name="widget_preview_background">#2E2A45</color>
+    <color name="widget_preview_primary">#BFB5FF</color>
+    <color name="widget_preview_text">#ECE9F7</color>
+    <color name="widget_preview_text_secondary">#C6C1D9</color>
+    <color name="widget_preview_streak">#FFB238</color>
+    <color name="widget_preview_track">#46425F</color>
 </resources>

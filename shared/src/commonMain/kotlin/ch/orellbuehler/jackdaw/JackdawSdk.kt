@@ -34,6 +34,8 @@ import ch.orellbuehler.jackdaw.store.Stats
 import ch.orellbuehler.jackdaw.store.StatsStore
 import ch.orellbuehler.jackdaw.store.ThemePreference
 import ch.orellbuehler.jackdaw.store.TypeCount
+import ch.orellbuehler.jackdaw.store.WidgetSnapshot
+import ch.orellbuehler.jackdaw.store.WidgetStore
 import ch.orellbuehler.jackdaw.study.AttemptRecorder
 import ch.orellbuehler.jackdaw.study.LoadedPack
 import ch.orellbuehler.jackdaw.study.PackContext
@@ -76,6 +78,7 @@ class JackdawSdk internal constructor(
     private val libraryStore = LibraryStore(database, env)
     private val settingsStore = SettingsStore(database, env, syncTracker)
     private val statsStore = StatsStore(database, env, packStore, settingsStore)
+    private val widgetStore = WidgetStore(database, env, packStore, settingsStore)
 
     val sync: JackdawSync = JackdawSync(SyncStore(database, env, packStore, syncTracker), syncTracker, env, dispatcher)
 
@@ -331,6 +334,10 @@ class JackdawSdk internal constructor(
     fun observeStats(): Flow<Stats> = observeStats(StatsStore.DEFAULT_DAYS)
 
     fun observeStats(days: Int): Flow<Stats> = env.observe { statsStore.stats(days) }
+
+    fun observeWidgetSnapshot(): Flow<WidgetSnapshot> = env.observe { widgetStore.snapshot() }
+
+    suspend fun widgetSnapshot(): WidgetSnapshot = withContext(dispatcher) { widgetStore.snapshot() }
 
     fun observeSettings(): Flow<AppSettings> = env.observe { settingsStore.get() }
 

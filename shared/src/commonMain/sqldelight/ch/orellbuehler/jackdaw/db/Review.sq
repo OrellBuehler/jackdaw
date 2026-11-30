@@ -98,6 +98,12 @@ SELECT
         AND pack_id NOT IN (SELECT pack_id FROM pack_local WHERE archived = 1) THEN 1 ELSE 0 END), 0) AS due_count
 FROM review_state;
 
+upcomingDue:
+SELECT state, due_at FROM review_state
+WHERE ((state = 1 AND due_at > :learnCutoff AND due_at < :learnHorizon)
+        OR (state = 2 AND due_at >= :reviewCutoff AND due_at < :reviewHorizon))
+    AND pack_id NOT IN (SELECT pack_id FROM pack_local WHERE archived = 1);
+
 insertLog:
 INSERT OR IGNORE INTO review_log (
     id, ts, day, pack_id, item_id, facet, exercise, grade, correct, practice, reschedule, item_type
