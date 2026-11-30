@@ -135,11 +135,11 @@ Settings: `observeSettings()`, `settings()`, `setDailyGoal(n)` (1..1000), `setDe
 
 ### Widgets
 
-`widgetSnapshot()` (suspending) and `observeWidgetSnapshot()` (`Flow`, emits only when a value changed) return a `WidgetSnapshot` for home screen widgets: `packCount` (installed packs that are not archived), `dueCount`, `streak`, `reviewsToday`, `dailyGoal`, `forecast: [WidgetForecast(at, dueCount, streak, reviewsToday)]` and `forecastUntil`. It is a pure function of the database and the clock.
+`widgetSnapshot()` (suspending) and `observeWidgetSnapshot()` (`Flow`, emits only when a value changed) return a `WidgetSnapshot` for home screen widgets: `packCount` (installed packs, archived ones included: a library of only archived packs is caught up, not empty), `dueCount`, `streak`, `reviewsToday`, `dailyGoal`, `forecast: [WidgetForecast(at, dueCount, streak, reviewsToday)]` and `forecastUntil`. It is a pure function of the database and the clock.
 
 - The numbers are the app's own: `dueCount` is `Stats.dueToday` (archived packs left out, as in the library), `streak` is `Stats.currentStreak`, `reviewsToday` is `Stats.reviewsToday`. The goal is reached at `reviewsToday >= dailyGoal`.
 - `forecast` lists, oldest first, every moment before `forecastUntil` at which one of the three numbers changes with the clock alone: review facets become due at the start of their day, learning facets 20 minutes before their due time, and at the start of a day `reviewsToday` goes back to 0 and the streak ends when the day before had no answer. An entry holds from `at` until the next one. So the widget for time `t` shows the last entry with `at <= t`, or the snapshot's own values before the first.
-- `forecastUntil` is the start of the day after the day after tomorrow (device time zone, so the rest of today and two more days). The forecast assumes no further answers and the current time zone; any change (an answer, an import, a new daily goal, `refresh()` after a time zone change) makes a new snapshot. After `forecastUntil` an old snapshot is out of date: more may be due.
+- `forecastUntil` is the start of the day after the day after tomorrow (device time zone, so the rest of today and two more days). The forecast assumes no further answers and the current time zone; any change (an answer, an import, a new daily goal, `refresh()` after a time zone change) makes a new snapshot. After `forecastUntil` an old snapshot is out of date (more may be due): show no numbers from it. Android calls `widgetSnapshot()` when a widget is drawn and observes `observeWidgetSnapshot()` while one is placed; iOS observes and writes each snapshot for its extension.
 
 ## Sync
 

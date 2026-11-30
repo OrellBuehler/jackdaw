@@ -16,7 +16,9 @@ class JackdawWidgetReceiver : GlanceAppWidgetReceiver() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        (context.applicationContext as JackdawApplication).sdk.refresh()
+        val app = context.applicationContext as JackdawApplication
+        app.syncWidgets()
+        app.sdk.refresh()
         super.onUpdate(context, appWidgetManager, appWidgetIds)
     }
 
@@ -32,9 +34,15 @@ class JackdawWidgetReceiver : GlanceAppWidgetReceiver() {
         super.onReceive(context, intent)
     }
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        (context.applicationContext as JackdawApplication).syncWidgets()
+    }
+
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         WidgetRefresh.cancel(context)
+        (context.applicationContext as JackdawApplication).syncWidgets()
     }
 
     private companion object {

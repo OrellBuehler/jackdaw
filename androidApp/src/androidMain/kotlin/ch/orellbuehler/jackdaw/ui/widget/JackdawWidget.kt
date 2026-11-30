@@ -47,9 +47,6 @@ import ch.orellbuehler.jackdaw.MainActivity
 import ch.orellbuehler.jackdaw.R
 import ch.orellbuehler.jackdaw.ui.theme.DarkColors
 import ch.orellbuehler.jackdaw.ui.theme.LightColors
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import androidx.glance.material3.ColorProviders as materialColors
 
 class JackdawWidget : GlanceAppWidget() {
@@ -61,15 +58,14 @@ class JackdawWidget : GlanceAppWidget() {
         context: Context,
         id: GlanceId,
     ) {
-        val sdk = (context.applicationContext as JackdawApplication).sdk
-        coroutineScope {
-            val snapshots = sdk.observeWidgetSnapshot().stateIn(this)
-            launch { snapshots.collect { WidgetRefresh.schedule(context, it) } }
-            provideContent {
-                val snapshot by snapshots.collectAsState()
-                GlanceTheme(colors = widgetColors()) {
-                    WidgetContent(WidgetUi.of(snapshot))
-                }
+        val app = context.applicationContext as JackdawApplication
+        app.widgets.sync(hasWidgets = true)
+        val latest = app.widgets.latest
+        val initial = latest.value ?: app.sdk.widgetSnapshot().also { WidgetRefresh.schedule(context, it) }
+        provideContent {
+            val snapshot by latest.collectAsState()
+            GlanceTheme(colors = widgetColors()) {
+                WidgetContent(WidgetUi.of(snapshot ?: initial))
             }
         }
     }
@@ -83,7 +79,7 @@ private fun widgetColors(): ColorProviders = if (Build.VERSION.SDK_INT >= Build.
 @Composable
 private fun WidgetContent(ui: WidgetUi) {
     val layout = WidgetLayout.of(LocalSize.current)
-    val centered = layout == WidgetLayout.COMPACT || ui is WidgetUi.NoPacks
+    val short = layout == WidgetLayout.COMPACT || layout == WidgetLayout.BAR
     Box(
         modifier =
             GlanceModifier
@@ -91,9 +87,9 @@ private fun WidgetContent(ui: WidgetUi) {
                 .appWidgetBackground()
                 .background(GlanceTheme.colors.widgetBackground)
                 .cornerRadius(20.dp)
-                .padding(if (layout == WidgetLayout.COMPACT) 8.dp else 14.dp)
+                .padding(horizontal = if (short) 10.dp else 12.dp, vertical = if (short) 6.dp else 12.dp)
                 .clickable(actionStartActivity<MainActivity>()),
-        contentAlignment = if (centered) Alignment.Center else Alignment.TopStart,
+        contentAlignment = if (ui is WidgetUi.NoPacks || short) Alignment.Center else Alignment.TopStart,
     ) {
         when (ui) {
             WidgetUi.NoPacks -> NoPacks(layout)
@@ -111,58 +107,84 @@ private fun WidgetContent(ui: WidgetUi) {
 @Composable
 private fun NoPacks(layout: WidgetLayout) {
     val context = LocalContext.current
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
-        Icon(R.drawable.ic_widget_packs, 28.dp)
-        Text(
-            context.getString(R.string.empty_title),
-            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Bold),
-            maxLines = 2,
-        )
-        if (layout == WidgetLayout.SMALL || layout == WidgetLayout.WIDE) {
-            Text(
-                context.getString(R.string.library_add_pack),
-                style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp),
-                maxLines = 1,
-            )
-        }
+    when (layout) {
+        WidgetLayout.COMPACT ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+                Icon(R.drawable.ic_widget_packs, 18.dp)
+                Text(context.getString(R.string.widget_no_packs), style = strong(12.sp), maxLines = 1)
+            }
+        WidgetLayout.BAR ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(R.drawable.ic_widget_packs, 18.dp)
+                Spacer(GlanceModifier.width(6.dp))
+                Text(context.getString(R.string.empty_title), style = strong(12.sp), maxLines = 1)
+            }
+        WidgetLayout.SMALL, WidgetLayout.WIDE ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+                Icon(R.drawable.ic_widget_packs, 24.dp)
+                Spacer(GlanceModifier.height(4.dp))
+                Text(context.getString(R.string.empty_title), style = strong(12.sp), maxLines = 2)
+                Text(context.getString(R.string.library_add_pack), style = quiet(12.sp), maxLines = 1)
+            }
     }
 }
 
 @Composable
 private fun Compact(ui: WidgetUi.Progress) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
-        Due(ui, 28.sp, 28.dp)
-        Text(dueLabel(ui), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
-    }
-}
-
-@Composable
-private fun Small(ui: WidgetUi.Progress) {
-    Column(modifier = GlanceModifier.fillMaxSize()) {
-        Streak(ui.streak, compact = true)
-        Spacer(GlanceModifier.defaultWeight())
-        Due(ui, 40.sp, 36.dp)
-        Text(dueLabel(ui), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp), maxLines = 1)
-        Spacer(GlanceModifier.defaultWeight())
-        Goal(ui, detailed = false)
+    val context = LocalContext.current
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Due(ui, 22.sp, 20.dp)
+        Spacer(GlanceModifier.width(4.dp))
+        Text(
+            context.getString(if (ui.caughtUp) R.string.widget_done else R.string.widget_due),
+            style = quiet(12.sp),
+            maxLines = 1,
+        )
     }
 }
 
 @Composable
 private fun Bar(ui: WidgetUi.Progress) {
     val context = LocalContext.current
-    Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        Due(ui, 28.sp, 28.dp)
-        Spacer(GlanceModifier.width(8.dp))
-        Text(dueLabel(ui), style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp), maxLines = 1)
-        Spacer(GlanceModifier.defaultWeight())
-        Streak(ui.streak, compact = true)
-        Spacer(GlanceModifier.width(12.dp))
+    Column(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Due(ui, 22.sp, 20.dp)
+            Spacer(GlanceModifier.width(if (ui.caughtUp) 6.dp else 4.dp))
+            Text(
+                context.getString(if (ui.caughtUp) R.string.library_all_caught_up else R.string.widget_due),
+                style = quiet(12.sp),
+                maxLines = 1,
+            )
+            Spacer(GlanceModifier.defaultWeight())
+            Streak(ui, long = false)
+        }
+        Spacer(GlanceModifier.height(4.dp))
+        GoalBar(ui)
+    }
+}
+
+@Composable
+private fun Small(ui: WidgetUi.Progress) {
+    val context = LocalContext.current
+    Column(modifier = GlanceModifier.fillMaxSize()) {
+        Due(ui, 32.sp, 30.dp)
         Text(
-            context.getString(R.string.stats_today_value, ui.reviewsToday, ui.dailyGoal),
-            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+            context.getString(if (ui.caughtUp) R.string.library_all_caught_up else R.string.widget_due),
+            style = quiet(12.sp),
             maxLines = 1,
         )
+        Spacer(GlanceModifier.defaultWeight())
+        GoalBar(ui)
+        Spacer(GlanceModifier.height(4.dp))
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                context.getString(R.string.widget_goal_short, ui.reviewsToday, ui.dailyGoal),
+                style = quiet(12.sp),
+                maxLines = 1,
+            )
+            Spacer(GlanceModifier.defaultWeight())
+            Streak(ui, long = false)
+        }
     }
 }
 
@@ -171,22 +193,32 @@ private fun Wide(ui: WidgetUi.Progress) {
     val context = LocalContext.current
     Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = GlanceModifier.defaultWeight()) {
-            Due(ui, 44.sp, 40.dp)
+            Due(ui, 40.sp, 36.dp)
             Text(
                 if (ui.caughtUp) {
                     context.getString(R.string.library_all_caught_up)
                 } else {
                     context.resources.getQuantityString(R.plurals.widget_reviews_due, ui.dueCount)
                 },
-                style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 13.sp),
+                style = quiet(12.sp),
                 maxLines = 2,
             )
         }
-        Spacer(GlanceModifier.width(12.dp))
+        Spacer(GlanceModifier.width(16.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
-            Streak(ui.streak, compact = false)
+            Streak(ui, long = true)
             Spacer(GlanceModifier.height(10.dp))
-            Goal(ui, detailed = true)
+            GoalBar(ui)
+            Spacer(GlanceModifier.height(4.dp))
+            Text(
+                if (ui.goalReached) {
+                    context.getString(R.string.today_goal_reached)
+                } else {
+                    context.getString(R.string.widget_goal_today, ui.reviewsToday, ui.dailyGoal)
+                },
+                style = quiet(12.sp),
+                maxLines = 2,
+            )
         }
     }
 }
@@ -209,54 +241,42 @@ private fun Due(
 }
 
 @Composable
-private fun dueLabel(ui: WidgetUi.Progress): String =
-    LocalContext.current.getString(if (ui.caughtUp) R.string.library_all_caught_up else R.string.widget_due)
-
-@Composable
 private fun Streak(
-    streak: Int,
-    compact: Boolean,
+    ui: WidgetUi.Progress,
+    long: Boolean,
 ) {
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Image(
             provider = ImageProvider(R.drawable.ic_widget_streak),
             contentDescription = context.getString(R.string.stats_streak),
-            modifier = GlanceModifier.size(16.dp),
+            modifier = GlanceModifier.size(14.dp),
             colorFilter = ColorFilter.tint(GlanceTheme.colors.tertiary),
         )
-        Spacer(GlanceModifier.width(4.dp))
+        Spacer(GlanceModifier.width(3.dp))
         Text(
-            if (compact) streak.toString() else context.resources.getQuantityString(R.plurals.streak_days, streak, streak),
-            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Medium),
+            if (long) context.resources.getQuantityString(R.plurals.widget_streak, ui.streak, ui.streak) else ui.streakText,
+            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium),
             maxLines = 1,
         )
     }
 }
 
 @Composable
-private fun Goal(
-    ui: WidgetUi.Progress,
-    detailed: Boolean,
-) {
-    val context = LocalContext.current
-    val text =
-        when {
-            ui.goalReached -> context.getString(R.string.today_goal_reached)
-            detailed -> context.getString(R.string.today_reviews, ui.reviewsToday, ui.dailyGoal)
-            else -> context.getString(R.string.stats_today_value, ui.reviewsToday, ui.dailyGoal)
-        }
-    Column(modifier = GlanceModifier.fillMaxWidth()) {
-        LinearProgressIndicator(
-            progress = ui.goalProgress,
-            modifier = GlanceModifier.fillMaxWidth().height(6.dp),
-            color = GlanceTheme.colors.primary,
-            backgroundColor = GlanceTheme.colors.secondaryContainer,
-        )
-        Spacer(GlanceModifier.height(4.dp))
-        Text(text, style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp), maxLines = 1)
-    }
+private fun GoalBar(ui: WidgetUi.Progress) {
+    LinearProgressIndicator(
+        progress = ui.goalProgress,
+        modifier = GlanceModifier.fillMaxWidth().height(4.dp),
+        color = GlanceTheme.colors.primary,
+        backgroundColor = GlanceTheme.colors.secondaryContainer,
+    )
 }
+
+@Composable
+private fun strong(size: TextUnit) = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = size, fontWeight = FontWeight.Bold)
+
+@Composable
+private fun quiet(size: TextUnit) = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = size)
 
 @Composable
 private fun Icon(

@@ -37,6 +37,16 @@ Merge rules and "what changed locally" live in `shared/.../sync/` (`JackdawSync`
 - Archive, link, the edited mark and groups (`Library.sq`) are per device and not synced.
 - Android does not call `sync.enableTracking()`: it keeps no sync bookkeeping.
 
+## Widgets
+
+Home screen widgets on both platforms, lock screen too on iOS (README "Widgets").
+
+- `JackdawSdk.widgetSnapshot()` / `observeWidgetSnapshot()` (`store/WidgetStore.kt`) is the single source for both widgets. Its numbers must agree with `Stats` (same due query with archived packs left out, shared `currentStreak`), and its forecast with what `Stats` says at every moment until `forecastUntil`: `WidgetSnapshotTest` walks the clock through it. Keep it cheap, it is recomputed on every change while a widget is placed.
+- Android (`ui/widget/`, Glance): `WidgetDriver` in the app process is the one observer of the snapshot, only while a widget is placed; the Glance session reads its value. Every layout must fit its breakpoint size (`WidgetLayout`) in German with a 4-digit due count and a 3-digit streak.
+- iOS: the extension `JackdawWidgets` never links `shared`. It gets data only from the JSON the app writes into the App Group (`iosApp/WidgetShared/WidgetInfo.swift`, compiled into both targets, written by `SDK/WidgetPublisher.swift`) and shows no numbers after `forecastUntil`. Its strings are in its own `Localizable.strings`.
+- The App Group entitlement (`group.ch.orellbuehler.jackdaw`) is device SDK only, like iCloud: app and extension must work without the container (simulator, CI).
+- A release needs both App Store profiles, `IOS_PROFILE_APP_BASE64` and `IOS_PROFILE_WIDGETS_BASE64`, both with the App Group (README has the Apple-side setup).
+
 ## Format contract
 
 The spec in `format/` is a public contract. These change together, in one commit: `format/README.md` (spec), `jackdaw-pack.schema.json`, `validate.py`, `test-vectors.json`, `AUTHORING.md`, `prompt.txt`, the examples, `compat/`, and the Kotlin reader in `shared/.../format/`.

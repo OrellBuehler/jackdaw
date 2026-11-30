@@ -133,3 +133,6 @@ SELECT day, COUNT(*) AS reviews, COALESCE(SUM(CASE WHEN correct THEN 1 ELSE 0 EN
 FROM review_log
 GROUP BY day
 ORDER BY day;
+
+reviewsByDay:
+SELECT day, COUNT(*) AS reviews FROM review_log GROUP BY day;

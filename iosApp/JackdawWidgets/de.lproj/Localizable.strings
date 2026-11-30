@@ -5,12 +5,14 @@
 "widget.due.count.other" = "%lld fällig";
 "widget.due.long.one" = "Wiederholung fällig";
 "widget.due.long.other" = "Wiederholungen fällig";
-"widget.goal.long" = "%lld von %lld Wiederholungen heute";
+"widget.goal.done" = "Ziel erreicht";
+"widget.goal.long" = "%lld von %lld heute";
 "widget.goal.reached" = "Tagesziel erreicht";
 "widget.goal.short" = "%lld / %lld";
+"widget.inline" = "%1$lld · %2$@";
 "widget.name" = "Jackdaw";
 "widget.noPacks" = "Noch keine Packs";
 "widget.noPacks.hint" = "Füge eines in Jackdaw hinzu";
-"widget.streak.one" = "%lld Tag in Folge";
-"widget.streak.other" = "%lld Tage in Folge";
+"widget.streak.one" = "%lld Tag";
+"widget.streak.other" = "%lld Tage";
 "widget.unavailable" = "Jackdaw öffnen";

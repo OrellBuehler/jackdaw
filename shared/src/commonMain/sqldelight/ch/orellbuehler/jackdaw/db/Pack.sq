@@ -62,8 +62,8 @@ SELECT * FROM pack WHERE id = ?;
 selectPacks:
 SELECT * FROM pack ORDER BY title COLLATE NOCASE, id;
 
-countActivePacks:
-SELECT COUNT(*) FROM pack WHERE id NOT IN (SELECT pack_id FROM pack_local WHERE archived = 1);
+countPacks:
+SELECT COUNT(*) FROM pack;
 
 deletePack:
 DELETE FROM pack WHERE id = ?;

@@ -5,12 +5,14 @@
 "widget.due.count.other" = "%lld due";
 "widget.due.long.one" = "review due";
 "widget.due.long.other" = "reviews due";
-"widget.goal.long" = "%lld of %lld reviews today";
+"widget.goal.done" = "Goal reached";
+"widget.goal.long" = "%lld of %lld today";
 "widget.goal.reached" = "Daily goal reached";
 "widget.goal.short" = "%lld / %lld";
+"widget.inline" = "%1$lld · %2$@";
 "widget.name" = "Jackdaw";
 "widget.noPacks" = "No packs yet";
 "widget.noPacks.hint" = "Add one in Jackdaw";
-"widget.streak.one" = "%lld day streak";
-"widget.streak.other" = "%lld day streak";
+"widget.streak.one" = "%lld day";
+"widget.streak.other" = "%lld days";
 "widget.unavailable" = "Open Jackdaw";

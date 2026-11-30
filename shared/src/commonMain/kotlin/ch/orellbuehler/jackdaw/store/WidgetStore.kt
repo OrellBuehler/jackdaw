@@ -22,7 +22,7 @@ internal class WidgetStore(
         val until = dayStarts.last()
         val reviews =
             db.reviewQueries
-                .logByDay()
+                .reviewsByDay()
                 .executeAsList()
                 .associate { it.day.toInt() to it.reviews.toInt() }
         val cutoffs = env.cutoffs(now)
@@ -51,7 +51,7 @@ internal class WidgetStore(
                 last = next
             }
         }
-        val packCount = db.packQueries.countActivePacks().executeAsOne()
+        val packCount = db.packQueries.countPacks().executeAsOne()
         return WidgetSnapshot(
             packCount = packCount.toInt(),
             dueCount = current.dueCount,

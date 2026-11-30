@@ -29,22 +29,17 @@ struct JackdawProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<JackdawEntry>) -> Void) {
-        let now = Date()
-        let info = WidgetShelf.read()
-        completion(Timeline(entries: Self.entries(from: now, info: info), policy: Self.policy(from: now, info: info)))
+        completion(Timeline(entries: Self.entries(from: Date(), info: WidgetShelf.read()), policy: .never))
     }
 
     static func entries(from now: Date, info: WidgetInfo?) -> [JackdawEntry] {
-        guard let info else { return [JackdawEntry(date: now, content: .unavailable)] }
-        guard info.packCount > 0 else { return [JackdawEntry(date: now, content: .noPacks)] }
-        return info.timeline(from: now).map { change in
+        guard let info, now < info.forecastUntil else { return [JackdawEntry(date: now, content: .unavailable)] }
+        let expired = JackdawEntry(date: info.forecastUntil, content: .unavailable)
+        guard info.packCount > 0 else { return [JackdawEntry(date: now, content: .noPacks), expired] }
+        let known = info.timeline(from: now).map { change in
             JackdawEntry(date: change.at, content: .progress(change.counts, goal: info.dailyGoal))
         }
-    }
-
-    static func policy(from now: Date, info: WidgetInfo?) -> TimelineReloadPolicy {
-        guard let info, info.forecastUntil > now else { return .never }
-        return .after(info.forecastUntil)
+        return known + [expired]
     }
 }
 
@@ -54,8 +49,8 @@ struct JackdawWidget: Widget {
         StaticConfiguration(kind: WidgetShelf.kind, provider: JackdawProvider()) { entry in
             JackdawWidgetView(entry: entry)
         }
-        .configurationDisplayName("widget.name")
-        .description("widget.description")
+        .configurationDisplayName(L10n.tr("widget.name"))
+        .description(L10n.tr("widget.description"))
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -116,7 +111,7 @@ private struct Numbers {
     }
 
     var shortGoal: String {
-        goalReached ? L10n.tr("widget.goal.reached") : L10n.format("widget.goal.short", counts.reviewsToday, goal)
+        goalReached ? L10n.tr("widget.goal.done") : L10n.format("widget.goal.short", counts.reviewsToday, goal)
     }
 
     var longGoal: String {
@@ -198,6 +193,7 @@ private struct WideView: View {
                     .font(.brand(.subheadline))
                     .foregroundStyle(Brand.textSecondary)
                     .lineLimit(2)
+                    .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .leading, spacing: 12) {
@@ -260,7 +256,7 @@ private struct GoalBar: View {
             Text(text)
                 .font(.brand(.caption))
                 .foregroundStyle(Brand.textSecondary)
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.8)
         }
     }
@@ -299,14 +295,14 @@ private struct RectangularView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text("widget.name")
+            Text(L10n.tr("widget.name"))
                 .font(.headline)
                 .widgetAccentable()
             switch content {
             case .unavailable:
-                Text("widget.unavailable")
+                Text(L10n.tr("widget.unavailable"))
             case .noPacks:
-                Text("widget.noPacks")
+                Text(L10n.tr("widget.noPacks"))
             case let .progress(counts, goal):
                 let progress = Numbers(counts: counts, goal: goal)
                 Text(progress.dueLine)
@@ -315,6 +311,7 @@ private struct RectangularView: View {
             }
         }
         .lineLimit(1)
+        .minimumScaleFactor(0.8)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -338,12 +335,12 @@ private struct InlineView: View {
     var body: some View {
         switch content {
         case .unavailable:
-            Text("widget.unavailable")
+            Text(L10n.tr("widget.unavailable"))
         case .noPacks:
-            Text("widget.noPacks")
+            Text(L10n.tr("widget.noPacks"))
         case let .progress(counts, goal):
             let progress = Numbers(counts: counts, goal: goal)
-            Label(progress.dueLine + " · " + L10n.plural("widget.streak", counts.streak), systemImage: "flame.fill")
+            Label(L10n.format("widget.inline", counts.streak, progress.dueLine), systemImage: "flame.fill")
         }
     }
 }

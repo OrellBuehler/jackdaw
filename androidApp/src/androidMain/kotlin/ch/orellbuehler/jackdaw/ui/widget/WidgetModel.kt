@@ -16,7 +16,8 @@ sealed interface WidgetUi {
         val caughtUp: Boolean get() = dueCount == 0
         val goalReached: Boolean get() = reviewsToday >= dailyGoal
         val goalProgress: Float get() = if (dailyGoal <= 0) 1f else (reviewsToday.toFloat() / dailyGoal).coerceIn(0f, 1f)
-        val dueText: String get() = if (dueCount > MAX_SHOWN) "$MAX_SHOWN+" else dueCount.toString()
+        val dueText: String get() = capped(dueCount)
+        val streakText: String get() = capped(streak)
     }
 
     companion object {
@@ -28,31 +29,37 @@ sealed interface WidgetUi {
             } else {
                 Progress(snapshot.dueCount, snapshot.streak, snapshot.reviewsToday, snapshot.dailyGoal)
             }
+
+        fun capped(value: Int): String = if (value > MAX_SHOWN) "$MAX_SHOWN+" else value.toString()
     }
 }
 
-enum class WidgetLayout {
-    COMPACT,
-    SMALL,
-    BAR,
-    WIDE,
+enum class WidgetLayout(
+    val size: DpSize,
+) {
+    COMPACT(DpSize(110.dp, 48.dp)),
+    SMALL(DpSize(130.dp, 110.dp)),
+    BAR(DpSize(200.dp, 48.dp)),
+    WIDE(DpSize(270.dp, 110.dp)),
     ;
 
     companion object {
-        private val compact = DpSize(48.dp, 48.dp)
-        private val small = DpSize(110.dp, 110.dp)
-        private val bar = DpSize(200.dp, 48.dp)
-        private val wide = DpSize(200.dp, 110.dp)
-
-        val sizes: Set<DpSize> = setOf(compact, small, bar, wide)
+        val sizes: Set<DpSize> = entries.map { it.size }.toSet()
 
         fun of(size: DpSize): WidgetLayout =
-            when {
-                size.width >= wide.width && size.height >= wide.height -> WIDE
-                size.width >= bar.width -> BAR
-                size.width >= small.width && size.height >= small.height -> SMALL
-                else -> COMPACT
-            }
+            entries
+                .filter { it.size.width <= size.width && it.size.height <= size.height }
+                .minByOrNull { distance(it.size, size) }
+                ?: COMPACT
+
+        private fun distance(
+            a: DpSize,
+            b: DpSize,
+        ): Float {
+            val dx = (a.width - b.width).value
+            val dy = (a.height - b.height).value
+            return dx * dx + dy * dy
+        }
     }
 }
 

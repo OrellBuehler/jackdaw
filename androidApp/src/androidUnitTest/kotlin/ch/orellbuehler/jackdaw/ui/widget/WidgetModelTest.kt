@@ -30,6 +30,11 @@ class WidgetModelTest {
     }
 
     @Test
+    fun aLibraryOfArchivedPacksIsCaughtUpNotEmpty() {
+        assertEquals(WidgetUi.Progress(0, 4, 0, 20), WidgetUi.of(snapshot(packCount = 3, streak = 4)))
+    }
+
+    @Test
     fun progressCarriesTheSnapshotNumbers() {
         val ui = assertIs<WidgetUi.Progress>(WidgetUi.of(snapshot(dueCount = 4, streak = 3, reviewsToday = 5)))
         assertEquals(WidgetUi.Progress(dueCount = 4, streak = 3, reviewsToday = 5, dailyGoal = 20), ui)
@@ -56,16 +61,20 @@ class WidgetModelTest {
     fun hugeCountsAreCapped() {
         assertEquals("999", WidgetUi.Progress(999, 0, 0, 20).dueText)
         assertEquals("999+", WidgetUi.Progress(12_345, 0, 0, 20).dueText)
+        assertEquals("999+", WidgetUi.Progress(0, 1_000, 0, 20).streakText)
     }
 
     @Test
-    fun layoutFollowsTheWidgetSize() {
-        assertEquals(WidgetLayout.COMPACT, WidgetLayout.of(DpSize(57.dp, 50.dp)))
-        assertEquals(WidgetLayout.COMPACT, WidgetLayout.of(DpSize(130.dp, 60.dp)))
-        assertEquals(WidgetLayout.SMALL, WidgetLayout.of(DpSize(130.dp, 150.dp)))
-        assertEquals(WidgetLayout.BAR, WidgetLayout.of(DpSize(270.dp, 60.dp)))
-        assertEquals(WidgetLayout.WIDE, WidgetLayout.of(DpSize(270.dp, 150.dp)))
-        assertEquals(WidgetLayout.entries.toSet(), WidgetLayout.sizes.map { WidgetLayout.of(it) }.toSet())
+    fun layoutIsTheClosestBreakpointThatFitsLikeTheLauncherPicksIt() {
+        assertEquals(WidgetLayout.COMPACT, WidgetLayout.of(DpSize(130.dp, 102.dp)), "2x1")
+        assertEquals(WidgetLayout.COMPACT, WidgetLayout.of(DpSize(130.dp, 51.dp)), "2x1 landscape")
+        assertEquals(WidgetLayout.SMALL, WidgetLayout.of(DpSize(130.dp, 220.dp)), "2x2")
+        assertEquals(WidgetLayout.BAR, WidgetLayout.of(DpSize(203.dp, 102.dp)), "3x1")
+        assertEquals(WidgetLayout.BAR, WidgetLayout.of(DpSize(276.dp, 102.dp)), "4x1")
+        assertEquals(WidgetLayout.SMALL, WidgetLayout.of(DpSize(203.dp, 220.dp)), "3x2")
+        assertEquals(WidgetLayout.WIDE, WidgetLayout.of(DpSize(276.dp, 220.dp)), "4x2")
+        assertEquals(WidgetLayout.COMPACT, WidgetLayout.of(DpSize(57.dp, 40.dp)), "smaller than every breakpoint")
+        WidgetLayout.entries.forEach { assertEquals(it, WidgetLayout.of(it.size)) }
     }
 
     @Test

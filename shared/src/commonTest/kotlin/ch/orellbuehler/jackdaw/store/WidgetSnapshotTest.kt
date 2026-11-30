@@ -249,7 +249,7 @@ class WidgetSnapshotTest {
             widgets.study("b")
             widgets.sdk.setPackArchived("b", true)
             val snapshot = widgets.snapshot()
-            assertEquals(1, snapshot.packCount)
+            assertEquals(2, snapshot.packCount, "archived packs are still installed")
             assertEquals(2, snapshot.forecast.first().dueCount)
             assertEquals(5, snapshot.reviewsToday, "archiving keeps the activity")
             widgets.assertForecastHolds(snapshot)
@@ -262,6 +262,27 @@ class WidgetSnapshotTest {
                     .first()
                     .dueCount,
             )
+        }
+
+    @Test
+    fun aLibraryWithOnlyArchivedPacksIsNotEmpty() =
+        runTest {
+            val widgets = Widgets(TimeZone.UTC, LocalDateTime(2026, 11, 20, 12, 0))
+            widgets.import("a", cards = 2)
+            widgets.study("a")
+            widgets.sdk.setPackArchived("a", true)
+            val snapshot = widgets.snapshot()
+            assertEquals(1, snapshot.packCount)
+            assertEquals(0, snapshot.dueCount)
+            assertEquals(
+                listOf(
+                    WidgetForecast(widgets.local(11, 21), dueCount = 0, streak = 1, reviewsToday = 0),
+                    WidgetForecast(widgets.local(11, 22), dueCount = 0, streak = 0, reviewsToday = 0),
+                ),
+                snapshot.forecast,
+            )
+            widgets.assertAgreesWithStats(snapshot)
+            widgets.assertForecastHolds(snapshot)
         }
 
     @Test

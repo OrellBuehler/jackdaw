@@ -2,38 +2,28 @@ package ch.orellbuehler.jackdaw.ui.widget
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 import androidx.glance.appwidget.updateAll
-import ch.orellbuehler.jackdaw.JackdawSdk
 import ch.orellbuehler.jackdaw.store.WidgetSnapshot
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 object WidgetRefresh {
     const val ACTION_REFRESH = "ch.orellbuehler.jackdaw.widget.REFRESH"
     private const val WINDOW_MS = 10 * 60_000L
-    private const val TAG = "JackdawWidget"
 
-    fun watch(
+    fun hasWidgets(context: Context): Boolean {
+        val manager = AppWidgetManager.getInstance(context) ?: return false
+        return manager.getAppWidgetIds(ComponentName(context, JackdawWidgetReceiver::class.java)).isNotEmpty()
+    }
+
+    suspend fun publish(
         context: Context,
-        sdk: JackdawSdk,
-        scope: CoroutineScope,
+        snapshot: WidgetSnapshot,
     ) {
-        val app = context.applicationContext
-        scope.launch {
-            sdk.observeWidgetSnapshot().collect {
-                try {
-                    JackdawWidget().updateAll(app)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "widget update failed", e)
-                }
-            }
-        }
+        schedule(context, snapshot)
+        JackdawWidget().updateAll(context)
     }
 
     fun schedule(

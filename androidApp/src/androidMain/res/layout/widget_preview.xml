@@ -7,45 +7,15 @@
     android:background="@drawable/widget_preview_background"
     android:clipToOutline="true"
     android:orientation="vertical"
-    android:padding="14dp"
+    android:padding="12dp"
     tools:targetApi="31">
-
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        tools:ignore="UseCompoundDrawables">
-
-        <ImageView
-            android:layout_width="16dp"
-            android:layout_height="16dp"
-            android:contentDescription="@string/stats_streak"
-            android:src="@drawable/ic_widget_streak"
-            android:tint="@color/widget_preview_streak" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:text="@string/widget_preview_streak"
-            android:textColor="@color/widget_preview_text"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        tools:ignore="UselessLeaf" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/widget_preview_due"
         android:textColor="@color/widget_preview_primary"
-        android:textSize="40sp"
+        android:textSize="32sp"
         android:textStyle="bold" />
 
     <TextView
@@ -53,7 +23,7 @@
         android:layout_height="wrap_content"
         android:text="@string/widget_due"
         android:textColor="@color/widget_preview_text_secondary"
-        android:textSize="13sp" />
+        android:textSize="12sp" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -64,17 +34,41 @@
     <ProgressBar
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="6dp"
+        android:layout_height="4dp"
         android:max="20"
         android:progress="8"
         android:progressBackgroundTint="@color/widget_preview_track"
         android:progressTint="@color/widget_preview_primary" />
 
-    <TextView
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="@string/widget_preview_goal"
-        android:textColor="@color/widget_preview_text_secondary"
-        android:textSize="12sp" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/widget_preview_goal"
+            android:textColor="@color/widget_preview_text_secondary"
+            android:textSize="12sp" />
+
+        <ImageView
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:contentDescription="@string/stats_streak"
+            android:src="@drawable/ic_widget_streak"
+            android:tint="@color/widget_preview_streak" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="3dp"
+            android:text="@string/widget_preview_streak"
+            android:textColor="@color/widget_preview_text"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 </LinearLayout>
