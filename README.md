@@ -153,7 +153,7 @@ To check a pack on a computer first: `pip install jsonschema`, then `python3 for
 
 ### Android
 
-Requirements: JDK 17 and the Android SDK (set `ANDROID_HOME` or `sdk.dir` in `local.properties`). `compileSdk` is 37, `minSdk` is 26.
+Requirements: JDK 17 and the Android SDK (set `ANDROID_HOME` or `sdk.dir` in `local.properties`). `compileSdk` is 37.1, `minSdk` is 26.
 
 ```sh
 ./gradlew androidApp:assembleDebug        # debug APK in androidApp/build/outputs/apk/debug/
