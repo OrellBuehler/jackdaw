@@ -66,6 +66,16 @@ private struct LibraryContent: View {
         }
     }
 
+    @ViewBuilder
+    private var groupCram: some View {
+        if case .group(let id) = current,
+           let group = model.groups.first(where: { $0.id == id }),
+           visiblePacks.contains(where: { $0.itemCount > 0 }) {
+            CramCard(scope: .group(id), request: .cram(group: group), style: PackStyle(hex: nil))
+                .id(id)
+        }
+    }
+
     var body: some View {
         LazyVStack(spacing: 16) {
             LibraryHeaderView()
@@ -82,6 +92,7 @@ private struct LibraryContent: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 24)
             }
+            groupCram
             ForEach(visiblePacks) { pack in
                 NavigationLink(value: PackRoute(id: pack.id)) {
                     PackCardView(pack: pack)

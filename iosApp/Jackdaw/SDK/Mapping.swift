@@ -211,9 +211,46 @@ enum Mapping {
         }
     }
 
+    static func kotlinMode(_ mode: StudyMode) -> SessionMode {
+        switch mode {
+        case .learn: return SessionMode.learn
+        case .practice: return SessionMode.practice
+        case .cram: return SessionMode.cram
+        }
+    }
+
+    static func studyMode(_ mode: SessionMode) -> StudyMode {
+        switch mode {
+        case .learn: return .learn
+        case .cram: return .cram
+        default: return .practice
+        }
+    }
+
+    static func kotlinTarget(_ scope: CramScope) -> CramTarget {
+        switch scope {
+        case .pack(let id): return CramTarget.companion.pack(packId: id)
+        case .group(let id): return CramTarget.companion.group(groupId: id)
+        }
+    }
+
+    static func cram(_ s: CramStatus) -> CramInfo {
+        CramInfo(
+            active: s.active,
+            total: Int(s.total),
+            done: Int(s.done),
+            missed: Int(s.missed),
+            startedAt: date(fromMillis: s.startedAt),
+            examDate: s.examDate.flatMap { ExamDay.date(fromISO: $0) },
+            daysLeft: s.daysLeft.map { Int(truncating: $0) },
+            quotaToday: s.quotaToday.map { Int(truncating: $0) },
+            doneToday: Int(s.doneToday)
+        )
+    }
+
     static func kotlinConfig(_ request: StudyRequest) -> SessionConfig {
         SessionConfig(
-            mode: request.mode == .learn ? SessionMode.learn : SessionMode.practice,
+            mode: kotlinMode(request.mode),
             sectionId: request.sectionId,
             size: 0,
             newLimit: -1,
@@ -228,9 +265,7 @@ enum Mapping {
     }
 
     static func isoDay(_ iso: String) -> Date? {
-        let parts = iso.components(separatedBy: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+        ExamDay.date(fromISO: iso)
     }
 
     static func styled(_ text: RichText) -> StyledText {

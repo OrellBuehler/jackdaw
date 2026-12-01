@@ -2,13 +2,19 @@ import SwiftUI
 
 struct FinishedView: View {
     let summary: SummaryInfo
+    let cram: CramInfo?
     let style: PackStyle
+    let onNext: () -> Void
     let onDone: () -> Void
     @State private var appeared = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isEmpty: Bool { summary.total == 0 }
-    private var celebrates: Bool { !summary.abandoned && summary.answered > 0 && summary.accuracy >= 0.7 }
+    private var isCram: Bool { summary.mode == .cram }
+    private var cramComplete: Bool { isCram && (summary.total == 0 || cram?.isComplete == true) }
+    private var celebrates: Bool {
+        cramComplete || (!summary.abandoned && summary.answered > 0 && summary.accuracy >= 0.7)
+    }
 
     var body: some View {
         ZStack {
@@ -21,14 +27,9 @@ struct FinishedView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .safeAreaInset(edge: .bottom) {
-                Button {
-                    onDone()
-                } label: {
-                    Text("common.done")
-                }
-                .buttonStyle(BrandButtonStyle(fill: style.base, foreground: style.onBase))
-                .padding(.horizontal, 24)
-                .padding(.vertical, 12)
+                buttons
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 12)
             }
             if celebrates && !reduceMotion {
                 ConfettiView()
@@ -43,9 +44,36 @@ struct FinishedView: View {
         }
     }
 
+    @ViewBuilder
+    private var buttons: some View {
+        if isCram && !cramComplete {
+            VStack(spacing: 10) {
+                Button {
+                    onNext()
+                } label: {
+                    Text("cram.next")
+                }
+                .buttonStyle(BrandButtonStyle(fill: style.base, foreground: style.onBase))
+                Button {
+                    onDone()
+                } label: {
+                    Text("common.done")
+                }
+                .buttonStyle(SoftButtonStyle(tint: style.accentText))
+            }
+        } else {
+            Button {
+                onDone()
+            } label: {
+                Text("common.done")
+            }
+            .buttonStyle(BrandButtonStyle(fill: style.base, foreground: style.onBase))
+        }
+    }
+
     private func content(compact: Bool) -> some View {
         VStack(spacing: compact ? 12 : 18) {
-            Mascot(size: compact ? 80 : 112, happy: !isEmpty, animated: true)
+            Mascot(size: compact ? 80 : 112, happy: !isEmpty || cramComplete, animated: true)
                 .scaleEffect(appeared ? 1 : 0.5)
                 .opacity(appeared ? 1 : 0)
             VStack(spacing: compact ? 2 : 6) {
@@ -59,6 +87,9 @@ struct FinishedView: View {
                     .multilineTextAlignment(.center)
             }
             .fixedSize(horizontal: false, vertical: true)
+            if let cram, isCram, cram.total > 0 {
+                cramProgress(cram)
+            }
             if !isEmpty && summary.answered > 0 {
                 accuracyRing(compact: compact)
                 statsGrid(compact: compact)
@@ -68,7 +99,24 @@ struct FinishedView: View {
         .padding(.vertical, 8)
     }
 
+    private func cramProgress(_ cram: CramInfo) -> some View {
+        VStack(spacing: 6) {
+            ProgressBar(value: cram.progress, tint: style.accentText, track: style.base.opacity(0.18), height: 8)
+            Text(L10n.format("cram.progress", cram.done, cram.total))
+                .font(.brand(.footnote, weight: .semibold))
+                .foregroundStyle(Brand.textSecondary)
+                .monospacedDigit()
+        }
+        .frame(maxWidth: 280)
+        .accessibilityElement(children: .combine)
+    }
+
     private var titleKey: String {
+        if isCram {
+            if cramComplete { return "cram.finished.complete.title" }
+            if summary.abandoned { return "finished.abandoned.title" }
+            return "cram.finished.round.title"
+        }
         if isEmpty { return "finished.empty.title" }
         if summary.abandoned { return "finished.abandoned.title" }
         if summary.accuracy >= 0.9 { return "finished.great.title" }
@@ -77,6 +125,7 @@ struct FinishedView: View {
     }
 
     private var subtitleKey: String {
+        if cramComplete { return "cram.finished.complete.message" }
         if isEmpty { return "finished.empty.message" }
         if summary.abandoned { return "finished.abandoned.message" }
         if summary.accuracy >= 0.7 { return "finished.good.message" }

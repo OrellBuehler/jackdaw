@@ -23,7 +23,7 @@ struct StudyView: View {
                 content
             }
         }
-        .task {
+        .task(id: store.generation) {
             await store.run()
         }
         .sensoryFeedback(.success, trigger: store.correctTicks)
@@ -116,9 +116,17 @@ struct StudyView: View {
     @ViewBuilder
     private var runningContent: some View {
         if let summary = store.summary {
-            FinishedView(summary: summary, style: style) {
-                dismiss()
-            }
+            FinishedView(
+                summary: summary,
+                cram: store.cram,
+                style: style,
+                onNext: {
+                    store.restart()
+                },
+                onDone: {
+                    dismiss()
+                }
+            )
         } else if let current = store.current {
             ExerciseHost(store: store, current: current, style: style)
                 .id(store.questionToken)

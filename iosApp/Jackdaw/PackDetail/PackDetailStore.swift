@@ -79,6 +79,37 @@ final class PackDetailStore {
 
 @MainActor
 @Observable
+final class CramStore {
+    let scope: CramScope
+    private(set) var info: CramInfo?
+
+    private let client = SDKClient.shared
+
+    init(scope: CramScope) {
+        self.scope = scope
+    }
+
+    func watch() async {
+        await client.watchCram(scope) { [weak self] info in
+            self?.info = info
+        }
+    }
+
+    func restart() async {
+        await client.restartCram(scope)
+    }
+
+    func end() async {
+        await client.endCram(scope)
+    }
+
+    func setExamDate(_ date: Date?) async {
+        await client.setCramExamDate(scope, isoDate: date.map { ExamDay.iso(from: $0) })
+    }
+}
+
+@MainActor
+@Observable
 final class ItemEditorStore {
     let packId: String
     let itemId: String?

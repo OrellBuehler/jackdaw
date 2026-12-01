@@ -342,6 +342,52 @@ enum ImportOutcome: Sendable {
 enum StudyMode: Hashable, Sendable {
     case learn
     case practice
+    case cram
+}
+
+enum CramScope: Hashable, Sendable {
+    case pack(String)
+    case group(String)
+}
+
+enum ExamDay {
+    nonisolated static func date(fromISO iso: String) -> Date? {
+        let parts = iso.components(separatedBy: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    nonisolated static func iso(from date: Date) -> String {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 1970, parts.month ?? 1, parts.day ?? 1)
+    }
+}
+
+struct CramInfo: Hashable, Sendable {
+    let active: Bool
+    let total: Int
+    let done: Int
+    let missed: Int
+    let startedAt: Date?
+    let examDate: Date?
+    let daysLeft: Int?
+    let quotaToday: Int?
+    let doneToday: Int
+
+    static let empty = CramInfo(
+        active: false,
+        total: 0,
+        done: 0,
+        missed: 0,
+        startedAt: nil,
+        examDate: nil,
+        daysLeft: nil,
+        quotaToday: nil,
+        doneToday: 0
+    )
+
+    var isComplete: Bool { active && total > 0 && done >= total }
+    var progress: Double { total > 0 ? min(max(Double(done) / Double(total), 0), 1) : 0 }
 }
 
 struct StudyRequest: Identifiable, Hashable, Sendable {
@@ -352,6 +398,9 @@ struct StudyRequest: Identifiable, Hashable, Sendable {
     let mode: StudyMode
     let sectionId: String?
     let filter: PracticeKind
+    let isGroup: Bool
+
+    var cramScope: CramScope { isGroup ? .group(packId) : .pack(packId) }
 
     static func learn(pack: PackInfo, sectionId: String? = nil) -> StudyRequest {
         StudyRequest(
@@ -360,7 +409,8 @@ struct StudyRequest: Identifiable, Hashable, Sendable {
             colorHex: pack.colorHex,
             mode: .learn,
             sectionId: sectionId,
-            filter: .all
+            filter: .all,
+            isGroup: false
         )
     }
 
@@ -371,7 +421,32 @@ struct StudyRequest: Identifiable, Hashable, Sendable {
             colorHex: pack.colorHex,
             mode: .practice,
             sectionId: sectionId,
-            filter: filter
+            filter: filter,
+            isGroup: false
+        )
+    }
+
+    static func cram(pack: PackInfo, sectionId: String? = nil) -> StudyRequest {
+        StudyRequest(
+            packId: pack.id,
+            title: pack.title,
+            colorHex: pack.colorHex,
+            mode: .cram,
+            sectionId: sectionId,
+            filter: .all,
+            isGroup: false
+        )
+    }
+
+    static func cram(group: PackGroupInfo) -> StudyRequest {
+        StudyRequest(
+            packId: group.id,
+            title: group.name,
+            colorHex: nil,
+            mode: .cram,
+            sectionId: nil,
+            filter: .all,
+            isGroup: true
         )
     }
 }
@@ -586,6 +661,7 @@ struct FeedbackInfo: Hashable, Sendable {
 }
 
 struct SummaryInfo: Hashable, Sendable {
+    let mode: StudyMode
     let total: Int
     let answered: Int
     let correct: Int

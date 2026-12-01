@@ -26,6 +26,8 @@ final class StudyStore {
     private(set) var correctTicks = 0
     private(set) var wrongTicks = 0
     private(set) var gradeTicks = 0
+    private(set) var generation = 0
+    private(set) var cram: CramInfo?
 
     private(set) var answeredAny = false
     private var lastQuestion: QuestionInfo?
@@ -111,9 +113,21 @@ final class StudyStore {
             driver = started
             phase = .running
         }
-        await driver?.watch { [weak self] snapshot in
-            self?.apply(snapshot)
+        let watched = driver
+        await watched?.watch { [weak self] snapshot in
+            guard let self, self.driver === watched else { return }
+            self.apply(snapshot)
         }
+    }
+
+    func restart() {
+        driver = nil
+        snapshot = nil
+        lastQuestion = nil
+        cram = nil
+        answeredAny = false
+        phase = .loading
+        generation += 1
     }
 
     func revealHint() {
@@ -162,9 +176,18 @@ final class StudyStore {
             case .pendingSelfGrade: break
             }
         case .finished:
-            break
+            if request.mode == .cram {
+                loadCram()
+            }
         }
         snapshot = value
+    }
+
+    private func loadCram() {
+        let scope = request.cramScope
+        Task {
+            cram = await client.cramStatus(scope)
+        }
     }
 
     private func isSameQuestion(_ question: QuestionInfo) -> Bool {
