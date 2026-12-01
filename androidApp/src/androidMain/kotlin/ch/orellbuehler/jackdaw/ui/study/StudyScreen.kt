@@ -276,9 +276,13 @@ private fun EmptyStudy(
         verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
     ) {
         Mascot(size = 140.dp, mood = MascotMood.Sleepy)
-        Text(stringResource(R.string.study_empty_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
         Text(
-            stringResource(R.string.study_empty_body),
+            stringResource(if (mode == SessionMode.CRAM) R.string.cram_complete else R.string.study_empty_title),
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            stringResource(if (mode == SessionMode.CRAM) R.string.cram_complete_body else R.string.study_empty_body),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

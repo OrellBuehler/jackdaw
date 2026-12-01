@@ -64,10 +64,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ch.orellbuehler.jackdaw.R
+import ch.orellbuehler.jackdaw.store.CramStatus
 import ch.orellbuehler.jackdaw.store.PackSummary
 import ch.orellbuehler.jackdaw.store.Stats
 import ch.orellbuehler.jackdaw.ui.addpack.ImportViewModel
 import ch.orellbuehler.jackdaw.ui.addpack.SampleRow
+import ch.orellbuehler.jackdaw.ui.components.CramCard
 import ch.orellbuehler.jackdaw.ui.components.LocalBottomBarInset
 import ch.orellbuehler.jackdaw.ui.components.Mascot
 import ch.orellbuehler.jackdaw.ui.components.MascotMood
@@ -92,9 +94,11 @@ fun LibraryScreen(
     importViewModel: ImportViewModel,
     onOpenPack: (String) -> Unit,
     onStudy: (String) -> Unit,
+    onCram: (String) -> Unit,
     onAddPack: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val cram by viewModel.cram.collectAsStateWithLifecycle()
     val installed by importViewModel.installedIds.collectAsStateWithLifecycle()
     val scroll = TopAppBarDefaults.pinnedScrollBehavior()
     var editGroups by rememberSaveable { mutableStateOf(false) }
@@ -133,7 +137,20 @@ fun LibraryScreen(
                         onAddSample = importViewModel::addSample,
                         onMore = onAddPack,
                     )
-                else -> PackList(state, onOpenPack, onStudy, onFilter = viewModel::select, onEditGroups = { editGroups = true })
+                else ->
+                    PackList(
+                        state,
+                        cram,
+                        onOpenPack,
+                        onStudy,
+                        onFilter = viewModel::select,
+                        onEditGroups = { editGroups = true },
+                        onCramStart = onCram,
+                        onCramAgain = { viewModel.restartCram(onCram) },
+                        onCramExamDate = viewModel::setCramExamDate,
+                        onCramRestart = { viewModel.restartCram() },
+                        onCramEnd = viewModel::endCram,
+                    )
             }
         }
     }
@@ -143,10 +160,16 @@ fun LibraryScreen(
 @Composable
 private fun PackList(
     state: LibraryState,
+    cram: CramStatus?,
     onOpenPack: (String) -> Unit,
     onStudy: (String) -> Unit,
     onFilter: (LibraryFilter) -> Unit,
     onEditGroups: () -> Unit,
+    onCramStart: (String) -> Unit,
+    onCramAgain: () -> Unit,
+    onCramExamDate: (String?) -> Unit,
+    onCramRestart: () -> Unit,
+    onCramEnd: () -> Unit,
 ) {
     val visible = state.visible
     LazyColumn(
@@ -176,6 +199,18 @@ private fun PackList(
         }
         item(key = "filters") {
             FilterRow(state, onFilter, onEditGroups)
+        }
+        state.cramGroupId?.takeIf { (cram?.total ?: 0) > 0 }?.let { groupId ->
+            item(key = "cram") {
+                CramCard(
+                    cram,
+                    onStart = { onCramStart(groupId) },
+                    onAgain = onCramAgain,
+                    onExamDate = onCramExamDate,
+                    onRestart = onCramRestart,
+                    onEnd = onCramEnd,
+                )
+            }
         }
         if (visible.isEmpty()) {
             item(key = "empty") {

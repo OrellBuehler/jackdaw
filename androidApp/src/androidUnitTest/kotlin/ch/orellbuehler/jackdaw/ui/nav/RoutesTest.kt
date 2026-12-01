@@ -4,6 +4,7 @@ import ch.orellbuehler.jackdaw.study.PracticeFilter
 import ch.orellbuehler.jackdaw.study.SessionMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class RoutesTest {
@@ -35,5 +36,22 @@ class RoutesTest {
     @Test
     fun ungroupedSectionIsDistinctFromTheWholePack() {
         assertEquals("", StudyRoute("p", sectionId = "").toConfig().sectionId)
+    }
+
+    @Test
+    fun cramRouteMapsToACramConfig() {
+        val config = StudyRoute("p", SessionMode.CRAM.name, "chapter-1").toConfig()
+        assertEquals(SessionMode.CRAM, config.mode)
+        assertEquals("chapter-1", config.sectionId)
+        assertEquals(0, config.size)
+        assertFalse(config.rescheduleInPractice)
+    }
+
+    @Test
+    fun groupCramCarriesTheGroupId() {
+        val route = StudyRoute("g", SessionMode.CRAM.name, groupId = "g")
+        assertEquals("g", route.groupId)
+        assertEquals(SessionMode.CRAM, route.toConfig().mode)
+        assertNull(StudyRoute("p").groupId)
     }
 }

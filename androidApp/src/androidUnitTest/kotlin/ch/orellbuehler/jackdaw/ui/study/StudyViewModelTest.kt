@@ -5,6 +5,9 @@ import ch.orellbuehler.jackdaw.JackdawSdk
 import ch.orellbuehler.jackdaw.MainDispatcherRule
 import ch.orellbuehler.jackdaw.format.RichText
 import ch.orellbuehler.jackdaw.statsOf
+import ch.orellbuehler.jackdaw.store.CramStatus
+import ch.orellbuehler.jackdaw.store.CramTarget
+import ch.orellbuehler.jackdaw.store.PackGroup
 import ch.orellbuehler.jackdaw.study.Facet
 import ch.orellbuehler.jackdaw.study.FlipExercise
 import ch.orellbuehler.jackdaw.study.Grade
@@ -166,5 +169,57 @@ class StudyViewModelTest {
             val vm = viewModel(MutableStateFlow(SessionState.Finished(summary(2))), config)
             vm.restart()
             coVerify(exactly = 2) { sdk.startSession("pack", config) }
+        }
+
+    private fun cramStatus(
+        done: Int,
+        total: Int = 10,
+    ) = CramStatus(true, total, done, 0, 0, null, null, null, 0)
+
+    @Test
+    fun aCramRoundCarriesTheCramStatus() =
+        runTest {
+            val state = MutableStateFlow<SessionState>(question(1))
+            val vm = viewModel(state, SessionConfig.cram())
+            every { sdk.observeCram(CramTarget.pack("pack")) } returns flowOf(cramStatus(4))
+            state.value = SessionState.Finished(summary(3).copy(mode = SessionMode.CRAM))
+            val done = assertIs<StudyUiState.Done>(vm.ui.value)
+            assertEquals(cramStatus(4), done.cram)
+        }
+
+    @Test
+    fun otherModesDoNotLoadTheCramStatus() =
+        runTest {
+            val state = MutableStateFlow<SessionState>(question(1))
+            val vm = viewModel(state)
+            state.value = SessionState.Finished(summary(3))
+            assertEquals(null, assertIs<StudyUiState.Done>(vm.ui.value).cram)
+            verify(exactly = 0) { sdk.observeCram(any()) }
+        }
+
+    @Test
+    fun anEmptyCramRoundBecomesTheEmptyState() =
+        runTest {
+            val vm = viewModel(MutableStateFlow(SessionState.Finished(summary(0).copy(mode = SessionMode.CRAM))), SessionConfig.cram())
+            assertEquals(StudyUiState.Empty(SessionMode.CRAM), vm.ui.value)
+        }
+
+    @Test
+    fun aGroupCramStartsOverTheGroupAndTakesItsNameAndStatus() =
+        runTest {
+            val state = MutableStateFlow<SessionState>(question(1))
+            every { session.state } returns state
+            every { session.mode } returns SessionMode.CRAM
+            every { sdk.observeGroups() } returns flowOf(listOf(PackGroup("g1", "Exam", listOf("a", "b"))))
+            every { sdk.observeStats(any()) } returns flowOf(statsOf(streak = 3))
+            every { sdk.observeCram(CramTarget.group("g1")) } returns flowOf(cramStatus(10))
+            coEvery { sdk.startGroupCram("g1") } returns session
+            val vm = StudyViewModel(sdk, "g1", SessionConfig.cram(), "g1")
+            assertEquals("Exam", vm.pack.value?.title)
+            state.value = SessionState.Finished(summary(3).copy(mode = SessionMode.CRAM))
+            assertEquals(cramStatus(10), assertIs<StudyUiState.Done>(vm.ui.value).cram)
+            vm.restart()
+            coVerify(exactly = 2) { sdk.startGroupCram("g1") }
+            coVerify(exactly = 0) { sdk.startSession(any(), any()) }
         }
 }

@@ -3,17 +3,26 @@ package ch.orellbuehler.jackdaw.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ch.orellbuehler.jackdaw.JackdawSdk
+import ch.orellbuehler.jackdaw.store.CramStatus
+import ch.orellbuehler.jackdaw.store.CramTarget
 import ch.orellbuehler.jackdaw.store.PackGroup
 import ch.orellbuehler.jackdaw.store.PackSummary
 import ch.orellbuehler.jackdaw.store.SamplePack
 import ch.orellbuehler.jackdaw.store.Stats
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 sealed interface LibraryFilter {
     data object All : LibraryFilter
@@ -49,6 +58,8 @@ data class LibraryState(
                 LibraryFilter.Archived -> archived
                 is LibraryFilter.Group -> active.filter { current.id in it.groupIds }
             }
+    val cramGroupId: String?
+        get() = (filter as? LibraryFilter.Group)?.id?.takeIf { visible.any { it.itemCount > 0 } }
     val continuePack: PackSummary? get() = pickContinuePack(active)
     val totalDue: Int get() = active.sumOf { it.dueCount }
 }
@@ -71,6 +82,36 @@ class LibraryViewModel(
         combine(sdk.observePacks(), sdk.observeStats(7), sdk.observeGroups(), selected) { packs, stats, groups, filter ->
             LibraryState(loaded = true, packs = packs, stats = stats, samples = samples, groups = groups, selected = filter)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryState())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val cram: StateFlow<CramStatus?> =
+        state
+            .map { it.cramGroupId }
+            .distinctUntilChanged()
+            .flatMapLatest { groupId ->
+                flow {
+                    emit(null)
+                    if (groupId != null) emitAll(sdk.observeCram(CramTarget.group(groupId)))
+                }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setCramExamDate(isoDate: String?) {
+        val groupId = state.value.cramGroupId ?: return
+        viewModelScope.launch { sdk.setCramExamDate(CramTarget.group(groupId), isoDate) }
+    }
+
+    fun restartCram(onRestarted: (String) -> Unit = {}) {
+        val groupId = state.value.cramGroupId ?: return
+        viewModelScope.launch {
+            sdk.restartCram(CramTarget.group(groupId))
+            onRestarted(groupId)
+        }
+    }
+
+    fun endCram() {
+        val groupId = state.value.cramGroupId ?: return
+        viewModelScope.launch { sdk.endCram(CramTarget.group(groupId)) }
+    }
 
     fun select(filter: LibraryFilter) {
         selected.value = filter

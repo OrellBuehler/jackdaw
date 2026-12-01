@@ -65,6 +65,7 @@ import androidx.navigation.toRoute
 import ch.orellbuehler.jackdaw.JackdawApplication
 import ch.orellbuehler.jackdaw.R
 import ch.orellbuehler.jackdaw.store.ThemePreference
+import ch.orellbuehler.jackdaw.study.SessionMode
 import ch.orellbuehler.jackdaw.ui.addpack.AddPackScreen
 import ch.orellbuehler.jackdaw.ui.addpack.ImportEvent
 import ch.orellbuehler.jackdaw.ui.addpack.ImportSheetHost
@@ -241,6 +242,7 @@ private fun AppNavigation(
                         importViewModel = importViewModel,
                         onOpenPack = { nav.navigate(PackRoute(it)) },
                         onStudy = { nav.navigate(StudyRoute(it)) },
+                        onCram = { nav.navigate(StudyRoute(it, SessionMode.CRAM.name, groupId = it)) },
                         onAddPack = { nav.navigate(AddPackRoute) },
                     )
                 }
@@ -277,7 +279,7 @@ private fun AppNavigation(
                 }
                 composable<StudyRoute> { entry ->
                     val route = entry.toRoute<StudyRoute>()
-                    val vm = viewModel { StudyViewModel(sdk, route.packId, route.toConfig()) }
+                    val vm = viewModel { StudyViewModel(sdk, route.packId, route.toConfig(), route.groupId) }
                     StudyScreen(vm, onExit = { nav.popBackStack() })
                 }
             }

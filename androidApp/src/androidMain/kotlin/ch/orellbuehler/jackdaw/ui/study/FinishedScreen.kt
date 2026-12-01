@@ -72,6 +72,8 @@ fun FinishedScreen(
 ) {
     val summary = state.summary
     val stats = state.stats
+    val cram = state.cram
+    val cramComplete = cram != null && cram.total > 0 && cram.done >= cram.total
     val scheme = MaterialTheme.colorScheme
     val success = MaterialTheme.jackdaw
     val accuracy = summary.accuracy.toFloat()
@@ -99,7 +101,14 @@ fun FinishedScreen(
                 Mascot(size = 128.dp, mood = MascotMood.Happy)
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        stringResource(if (summary.mode == SessionMode.LEARN) R.string.finish_title else R.string.finish_title_practice),
+                        stringResource(
+                            when {
+                                summary.mode == SessionMode.LEARN -> R.string.finish_title
+                                summary.mode == SessionMode.CRAM && cramComplete -> R.string.cram_complete
+                                summary.mode == SessionMode.CRAM -> R.string.cram_round_complete
+                                else -> R.string.finish_title_practice
+                            },
+                        ),
                         style = MaterialTheme.typography.headlineLarge,
                         textAlign = TextAlign.Center,
                     )
@@ -109,6 +118,13 @@ fun FinishedScreen(
                         color = scheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
+                    if (cram != null) {
+                        Text(
+                            stringResource(R.string.cram_progress, cram.done, cram.total),
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Tile(
@@ -174,8 +190,21 @@ fun FinishedScreen(
                 Button(onClick = onDone, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Text(stringResource(R.string.finish_done), maxLines = 1)
                 }
-                OutlinedButton(onClick = onMore, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                    Text(stringResource(R.string.finish_again), maxLines = 1)
+                if (!cramComplete) {
+                    OutlinedButton(onClick = onMore, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        Text(
+                            stringResource(
+                                if (summary.mode ==
+                                    SessionMode.CRAM
+                                ) {
+                                    R.string.cram_next_round
+                                } else {
+                                    R.string.finish_again
+                                },
+                            ),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }
