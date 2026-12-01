@@ -18,6 +18,9 @@ import ch.orellbuehler.jackdaw.samples.DemoLibrary
 import ch.orellbuehler.jackdaw.samples.Samples
 import ch.orellbuehler.jackdaw.store.AppSettings
 import ch.orellbuehler.jackdaw.store.CombinePreview
+import ch.orellbuehler.jackdaw.store.CramStatus
+import ch.orellbuehler.jackdaw.store.CramStore
+import ch.orellbuehler.jackdaw.store.CramTarget
 import ch.orellbuehler.jackdaw.store.Env
 import ch.orellbuehler.jackdaw.store.ImportCounts
 import ch.orellbuehler.jackdaw.store.ImportPreview
@@ -37,12 +40,14 @@ import ch.orellbuehler.jackdaw.store.TypeCount
 import ch.orellbuehler.jackdaw.store.WidgetSnapshot
 import ch.orellbuehler.jackdaw.store.WidgetStore
 import ch.orellbuehler.jackdaw.study.AttemptRecorder
+import ch.orellbuehler.jackdaw.study.CramProgress
 import ch.orellbuehler.jackdaw.study.LoadedPack
 import ch.orellbuehler.jackdaw.study.PackContext
 import ch.orellbuehler.jackdaw.study.Plan
 import ch.orellbuehler.jackdaw.study.Planner
 import ch.orellbuehler.jackdaw.study.ResolvedConfig
 import ch.orellbuehler.jackdaw.study.SessionConfig
+import ch.orellbuehler.jackdaw.study.SessionMode
 import ch.orellbuehler.jackdaw.study.SessionPreview
 import ch.orellbuehler.jackdaw.study.StudySession
 import ch.orellbuehler.jackdaw.sync.JackdawSync
@@ -76,6 +81,7 @@ class JackdawSdk internal constructor(
     private val syncTracker = SyncTracker(database, env)
     private val packStore = PackStore(database, env, syncTracker)
     private val libraryStore = LibraryStore(database, env)
+    private val cramStore = CramStore(database, env, packStore)
     private val settingsStore = SettingsStore(database, env, syncTracker)
     private val statsStore = StatsStore(database, env, packStore, settingsStore)
     private val widgetStore = WidgetStore(database, env, packStore, settingsStore)
@@ -316,19 +322,43 @@ class JackdawSdk internal constructor(
         packId: String,
         config: SessionConfig,
     ): StudySession {
-        val prepared = withContext(dispatcher) { prepare(packId, config) }
-        val recorder = AttemptRecorder { attempt -> withContext(dispatcher) { packStore.record(packId, attempt) } }
-        return StudySession(
-            packId,
-            config.mode,
-            prepared.pack,
-            prepared.plan.entries,
-            prepared.config,
-            recorder,
-            env.clock,
-            env.random,
-            prepared.tolerateTypos,
-        )
+        val prepared =
+            withContext(dispatcher) {
+                if (config.mode == SessionMode.CRAM) cramStore.ensureRun(CramTarget.pack(packId))
+                prepare(packId, config)
+            }
+        return session(packId, config.mode, prepared)
+    }
+
+    suspend fun startGroupCram(groupId: String): StudySession {
+        val prepared =
+            withContext(dispatcher) {
+                val target = CramTarget.group(groupId)
+                cramStore.ensureRun(target)
+                val packs = cramStore.packsOf(target)
+                val settings = settingsStore.get()
+                val resolved = ResolvedConfig.resolve(SessionConfig.cram(), settings.defaultSessionSize, 0)
+                val progress = cramStore.progress(target, packs.map { it.packId })
+                Prepared(resolved, Planner.planCram(packs, resolved, progress), settings.typoTolerance)
+            }
+        return session(groupId, SessionMode.CRAM, prepared)
+    }
+
+    fun observeCram(target: CramTarget): Flow<CramStatus> = env.observe { cramStore.status(target) }
+
+    suspend fun restartCram(target: CramTarget) {
+        withContext(dispatcher) { cramStore.restart(target) }
+    }
+
+    suspend fun endCram(target: CramTarget) {
+        withContext(dispatcher) { cramStore.end(target) }
+    }
+
+    suspend fun setCramExamDate(
+        target: CramTarget,
+        isoDate: String?,
+    ) {
+        withContext(dispatcher) { cramStore.setExamDate(target, isoDate) }
     }
 
     fun observeStats(): Flow<Stats> = observeStats(StatsStore.DEFAULT_DAYS)
@@ -368,11 +398,28 @@ class JackdawSdk internal constructor(
     }
 
     private class Prepared(
-        val pack: LoadedPack,
         val config: ResolvedConfig,
         val plan: Plan,
         val tolerateTypos: Boolean,
     )
+
+    private fun session(
+        id: String,
+        mode: SessionMode,
+        prepared: Prepared,
+    ): StudySession {
+        val recorder = AttemptRecorder { attempt -> withContext(dispatcher) { packStore.record(attempt.packId, attempt) } }
+        return StudySession(
+            id,
+            mode,
+            prepared.plan.entries,
+            prepared.config,
+            recorder,
+            env.clock,
+            env.random,
+            prepared.tolerateTypos,
+        )
+    }
 
     private fun prepare(
         packId: String,
@@ -381,8 +428,16 @@ class JackdawSdk internal constructor(
         val pack = packStore.load(packId) ?: LoadedPack(packId, PackContext(Study.DEFAULT, emptyList()), emptyMap())
         val settings = settingsStore.get()
         val resolved = ResolvedConfig.resolve(config, settings.defaultSessionSize, pack.context.study.newPerSession)
-        val plan = Planner.plan(pack, resolved, env.cutoffs(env.now()), env.random)
-        return Prepared(pack, resolved, plan, settings.typoTolerance)
+        val progress =
+            if (resolved.mode ==
+                SessionMode.CRAM
+            ) {
+                cramStore.progress(CramTarget.pack(packId), listOf(packId))
+            } else {
+                CramProgress.EMPTY
+            }
+        val plan = Planner.plan(pack, resolved, env.cutoffs(env.now()), env.random, progress)
+        return Prepared(resolved, plan, settings.typoTolerance)
     }
 
     private fun missingPack() = ImportResult.Failure(ImportError(ImportErrorCode.PACK_MISSING, "The pack is no longer installed."))

@@ -6,6 +6,7 @@ import ch.orellbuehler.jackdaw.format.RichText
 enum class SessionMode {
     LEARN,
     PRACTICE,
+    CRAM,
 }
 
 enum class PracticeFilter {
@@ -39,6 +40,8 @@ data class SessionConfig(
         fun learn(): SessionConfig = SessionConfig(SessionMode.LEARN)
 
         fun practice(): SessionConfig = SessionConfig(SessionMode.PRACTICE)
+
+        fun cram(): SessionConfig = SessionConfig(SessionMode.CRAM)
     }
 }
 

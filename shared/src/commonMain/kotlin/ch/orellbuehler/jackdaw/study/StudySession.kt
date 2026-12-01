@@ -8,6 +8,7 @@ import kotlin.random.Random
 import kotlin.time.Clock
 
 internal class Attempt(
+    val packId: String,
     val itemId: String,
     val facet: Facet,
     val type: ExerciseType,
@@ -25,7 +26,6 @@ internal fun interface AttemptRecorder {
 class StudySession internal constructor(
     val packId: String,
     val mode: SessionMode,
-    private val pack: LoadedPack,
     entries: List<PlanEntry>,
     private val config: ResolvedConfig,
     private val recorder: AttemptRecorder,
@@ -143,13 +143,14 @@ class StudySession internal constructor(
             val entry = slot.entry
             recorder.record(
                 Attempt(
+                    entry.pack.packId,
                     entry.item.id,
                     entry.facet,
                     entry.type,
                     grade,
                     correct,
                     now(),
-                    config.mode == SessionMode.PRACTICE,
+                    config.mode != SessionMode.LEARN,
                     config.reschedule,
                 ),
             )
@@ -172,7 +173,7 @@ class StudySession internal constructor(
             return
         }
         val entry = slot.entry
-        val exercise = ExerciseFactory.build(pack.context, entry.item, entry.facet, entry.type, random, tolerateTypos)
+        val exercise = ExerciseFactory.build(entry.pack.context, entry.item, entry.facet, entry.type, random, tolerateTypos)
         current = slot
         built = exercise
         mutableState.value =

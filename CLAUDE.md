@@ -34,7 +34,7 @@ Merge rules and "what changed locally" live in `shared/.../sync/` (`JackdawSync`
 - A device skips a synced pack whose format version it cannot read. `CloudSync` drops the engine state when `sync.packFormatVersion` changes, so an updated app fetches everything again and picks those packs up.
 - Never stop or replace the engine inside a `CKSyncEngineDelegate` callback, and never rebuild it on an account event. A new engine reports `.signIn` first and has dropped what was queued for it: queue the zone and all records again on the same engine (`recoverZone`). Transient send errors are the engine's to retry; do not block those records.
 - `CloudSync.note` keeps the last engine events for the "Sync log" in Settings: without a Mac it is the only log there is.
-- Archive, link, the edited mark and groups (`Library.sq`) are per device and not synced.
+- Archive, link, the edited mark and groups (`Library.sq`) are per device and not synced. So are cram runs (`cram_run`); their progress is derived from the synced review log.
 - Android does not call `sync.enableTracking()`: it keeps no sync bookkeeping.
 
 ## Widgets

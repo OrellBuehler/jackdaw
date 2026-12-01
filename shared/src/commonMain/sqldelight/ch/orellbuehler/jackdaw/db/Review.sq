@@ -136,3 +136,14 @@ ORDER BY day;
 
 reviewsByDay:
 SELECT day, COUNT(*) AS reviews FROM review_log GROUP BY day;
+
+cramProgress:
+SELECT
+    item_id,
+    facet,
+    MAX(ts) AS last_ts,
+    COALESCE(SUM(correct), 0) AS correct_count,
+    MIN(CASE WHEN correct = 1 THEN ts ELSE 9223372036854775807 END) AS first_correct_ts
+FROM review_log
+WHERE pack_id = ? AND ts >= ?
+GROUP BY item_id, facet;

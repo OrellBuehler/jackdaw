@@ -201,6 +201,7 @@ internal class PackStore(
             packs.deletePack(packId)
             db.libraryQueries.deleteLocal(packId)
             db.libraryQueries.deletePackMembers(packId)
+            db.libraryQueries.deleteCramRun(CramTarget.pack(packId).scope)
             sync.writeSyncPack(
                 packId,
                 known?.content_at ?: 0L,
@@ -232,6 +233,7 @@ internal class PackStore(
                 known?.deleted_at ?: 0L,
             )
             reviews.resetPackStates(packId)
+            db.libraryQueries.deleteCramRun(CramTarget.pack(packId).scope)
             recompute(packId, null)
         }
     }

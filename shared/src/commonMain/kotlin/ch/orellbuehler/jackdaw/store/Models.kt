@@ -225,3 +225,34 @@ data class AppSettings(
     val onboardingSeen: Boolean,
     val typoTolerance: Boolean = true,
 )
+
+class CramTarget private constructor(
+    val isGroup: Boolean,
+    val id: String,
+) {
+    internal val scope: String get() = (if (isGroup) "group:" else "pack:") + id
+
+    override fun equals(other: Any?): Boolean = other is CramTarget && other.scope == scope
+
+    override fun hashCode(): Int = scope.hashCode()
+
+    override fun toString(): String = "CramTarget($scope)"
+
+    companion object {
+        fun pack(packId: String): CramTarget = CramTarget(false, packId)
+
+        fun group(groupId: String): CramTarget = CramTarget(true, groupId)
+    }
+}
+
+data class CramStatus(
+    val active: Boolean,
+    val total: Int,
+    val done: Int,
+    val missed: Int,
+    val startedAt: Long,
+    val examDate: String?,
+    val daysLeft: Int?,
+    val quotaToday: Int?,
+    val doneToday: Int,
+)

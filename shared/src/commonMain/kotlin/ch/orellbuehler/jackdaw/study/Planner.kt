@@ -40,17 +40,33 @@ internal class ResolvedConfig(
                 size = if (config.size > 0) config.size else defaultSize,
                 newLimit = if (config.newLimit >= 0) config.newLimit else packNewPerSession,
                 filter = if (config.mode == SessionMode.PRACTICE) config.filter else PracticeFilter.ALL,
-                reschedule = config.mode == SessionMode.LEARN || config.rescheduleInPractice,
+                reschedule = config.mode == SessionMode.LEARN || (config.mode == SessionMode.PRACTICE && config.rescheduleInPractice),
             )
     }
 }
 
 internal class PlanEntry(
+    val pack: LoadedPack,
     val item: Item,
     val facet: Facet,
     val schedule: Schedule,
     val type: ExerciseType,
 )
+
+internal data class CramFacet(
+    val packId: String,
+    val itemId: String,
+    val facet: Facet,
+)
+
+internal class CramProgress(
+    val done: Set<CramFacet>,
+    val missed: Map<CramFacet, Long>,
+) {
+    companion object {
+        val EMPTY = CramProgress(emptySet(), emptyMap())
+    }
+}
 
 internal class Plan(
     val entries: List<PlanEntry>,
@@ -64,8 +80,10 @@ internal object Planner {
         config: ResolvedConfig,
         cutoffs: DueCutoffs,
         random: Random,
+        cram: CramProgress = CramProgress.EMPTY,
     ): Plan {
-        val eligible = pack.context.items.filter { config.sectionId == null || (it.section ?: "") == config.sectionId }
+        if (config.mode == SessionMode.CRAM) return planCram(listOf(pack), config, cram)
+        val eligible = eligibleItems(pack, config)
         return if (config.mode ==
             SessionMode.LEARN
         ) {
@@ -73,6 +91,66 @@ internal object Planner {
         } else {
             planPractice(pack, eligible, config, random)
         }
+    }
+
+    private fun eligibleItems(
+        pack: LoadedPack,
+        config: ResolvedConfig,
+    ): List<Item> = pack.context.items.filter { config.sectionId == null || (it.section ?: "") == config.sectionId }
+
+    private class CramCandidate(
+        val pack: LoadedPack,
+        val item: Item,
+        val facet: Facet,
+        val schedule: Schedule,
+    ) {
+        val ref = CramFacet(pack.packId, item.id, facet)
+    }
+
+    fun planCram(
+        packs: List<LoadedPack>,
+        config: ResolvedConfig,
+        progress: CramProgress,
+    ): Plan {
+        val candidates =
+            packs.flatMap { pack ->
+                eligibleItems(pack, config).flatMap { item ->
+                    pack.context.facetsOf(item).map { CramCandidate(pack, item, it, pack.scheduleOf(item, it)) }
+                }
+            }
+        val open = candidates.filter { it.ref !in progress.done }
+        val missed =
+            open
+                .filter { it.ref in progress.missed }
+                .sortedBy { progress.missed.getValue(it.ref) }
+        val fresh =
+            open
+                .filter { it.ref !in progress.missed }
+                .sortedWith(
+                    compareBy(
+                        { if (it.schedule.state == LearningState.REVIEW) 1 else 0 },
+                        { if (it.schedule.state == LearningState.REVIEW) it.schedule.intervalDays else 0 },
+                    ),
+                )
+        val used = HashSet<Pair<String, String>>()
+        val entries = ArrayList<PlanEntry>()
+
+        fun take(
+            list: List<CramCandidate>,
+            limit: Int,
+        ) {
+            for (candidate in list) {
+                if (entries.size >= limit) return
+                if ((candidate.pack.packId to candidate.item.id) in used) continue
+                val planned = entry(candidate.pack, candidate.item, candidate.facet, PracticeFilter.ALL) ?: continue
+                used += candidate.pack.packId to candidate.item.id
+                entries += planned
+            }
+        }
+        take(missed, config.size / CRAM_MISSED_SHARE)
+        take(fresh, config.size)
+        take(missed, config.size)
+        return Plan(entries, 0, 0)
     }
 
     private fun entry(
@@ -83,7 +161,7 @@ internal object Planner {
     ): PlanEntry? {
         val schedule = pack.scheduleOf(item, facet)
         val type = ExerciseFactory.chooseType(pack.context, item, facet, schedule, filter) ?: return null
-        return PlanEntry(item, facet, schedule, type)
+        return PlanEntry(pack, item, facet, schedule, type)
     }
 
     private fun planLearn(
@@ -145,4 +223,6 @@ internal object Planner {
         }
         return Plan(entries, 0, 0)
     }
+
+    private const val CRAM_MISSED_SHARE = 3
 }

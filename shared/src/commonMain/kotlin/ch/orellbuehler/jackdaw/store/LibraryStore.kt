@@ -53,6 +53,7 @@ internal class LibraryStore(
         db.transaction {
             library.deleteGroupMembers(groupId)
             library.deleteGroup(groupId)
+            library.deleteCramRun(CramTarget.group(groupId).scope)
         }
         env.changed()
     }
