@@ -53,7 +53,6 @@
 "common.ok" = "OK";
 "common.save" = "Save";
 "cram.again" = "Cram again";
-"cram.complete.message" = "Every item is done.";
 "cram.end" = "End cram";
 "cram.end.confirm" = "End cram";
 "cram.end.message" = "The run and its exam date are removed. Your schedule and statistics are not affected.";

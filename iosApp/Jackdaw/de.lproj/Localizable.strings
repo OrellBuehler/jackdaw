@@ -53,7 +53,6 @@
 "common.ok" = "OK";
 "common.save" = "Speichern";
 "cram.again" = "Nochmals pauken";
-"cram.complete.message" = "Alle Einträge sind erledigt.";
 "cram.end" = "Pauken beenden";
 "cram.end.confirm" = "Pauken beenden";
 "cram.end.message" = "Der Durchgang und sein Prüfungsdatum werden entfernt. Lernplan und Statistik bleiben unverändert.";

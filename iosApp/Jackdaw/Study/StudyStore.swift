@@ -177,16 +177,21 @@ final class StudyStore {
             }
         case .finished:
             if request.mode == .cram {
-                loadCram()
+                finishCram(value)
+                return
             }
         }
         snapshot = value
     }
 
-    private func loadCram() {
+    private func finishCram(_ value: SessionSnapshot) {
         let scope = request.cramScope
+        let finished = driver
         Task {
-            cram = await client.cramStatus(scope)
+            let status = await client.cramStatus(scope)
+            guard driver === finished else { return }
+            cram = status
+            snapshot = value
         }
     }
 
