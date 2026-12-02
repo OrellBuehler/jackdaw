@@ -24,12 +24,16 @@ struct CramCard: View {
 
     @ViewBuilder
     private var content: some View {
-        if let info = store.info, info.total > 0 {
-            if info.active {
-                activeCard(info)
-            } else {
-                idleCard
+        if let info = store.info {
+            if info.total > 0 {
+                if info.active {
+                    activeCard(info)
+                } else {
+                    idleCard
+                }
             }
+        } else {
+            idleCard
         }
     }
 
