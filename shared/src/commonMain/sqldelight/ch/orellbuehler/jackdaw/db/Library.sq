@@ -17,6 +17,12 @@ CREATE TABLE pack_group_member (
     PRIMARY KEY (group_id, pack_id)
 );
 
+CREATE TABLE cram_run (
+    scope TEXT NOT NULL PRIMARY KEY,
+    started_at INTEGER NOT NULL,
+    exam_day INTEGER
+);
+
 selectLocals:
 SELECT * FROM pack_local;
 
@@ -68,3 +74,18 @@ DELETE FROM pack_group_member WHERE group_id = ?;
 
 deletePackMembers:
 DELETE FROM pack_group_member WHERE pack_id = ?;
+
+selectCramRun:
+SELECT * FROM cram_run WHERE scope = ?;
+
+insertCramRun:
+INSERT OR IGNORE INTO cram_run (scope, started_at, exam_day) VALUES (?, ?, ?);
+
+setCramStart:
+UPDATE cram_run SET started_at = ? WHERE scope = ?;
+
+setCramExamDay:
+UPDATE cram_run SET exam_day = ? WHERE scope = ?;
+
+deleteCramRun:
+DELETE FROM cram_run WHERE scope = ?;

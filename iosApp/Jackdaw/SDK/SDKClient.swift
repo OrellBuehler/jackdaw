@@ -62,6 +62,13 @@ final class SDKClient: @unchecked Sendable {
         }
     }
 
+    func watchCram(_ scope: CramScope, deliver: @MainActor @Sendable (CramInfo) -> Void) async {
+        for await status in sdk.observeCram(target: Mapping.kotlinTarget(scope)) {
+            let mapped = Mapping.cram(status)
+            await deliver(mapped)
+        }
+    }
+
     func refresh() {
         sdk.refresh()
     }
@@ -236,6 +243,7 @@ final class SDKClient: @unchecked Sendable {
     }
 
     func previewSession(_ request: StudyRequest) async -> SessionPreviewInfo {
+        if request.isGroup { return .empty }
         do {
             let preview = try await sdk.previewSession(packId: request.packId, config: Mapping.kotlinConfig(request))
             return SessionPreviewInfo(
@@ -250,11 +258,41 @@ final class SDKClient: @unchecked Sendable {
 
     func startSession(_ request: StudyRequest) async -> SessionDriver? {
         do {
-            let session = try await sdk.startSession(packId: request.packId, config: Mapping.kotlinConfig(request))
+            let session: StudySession
+            if request.isGroup {
+                session = try await sdk.startGroupCram(groupId: request.packId)
+            } else {
+                session = try await sdk.startSession(packId: request.packId, config: Mapping.kotlinConfig(request))
+            }
             return SessionDriver(session: session)
         } catch {
             return nil
         }
+    }
+
+    func cramStatus(_ scope: CramScope) async -> CramInfo? {
+        for await status in sdk.observeCram(target: Mapping.kotlinTarget(scope)) {
+            return Mapping.cram(status)
+        }
+        return nil
+    }
+
+    func restartCram(_ scope: CramScope) async {
+        do {
+            try await sdk.restartCram(target: Mapping.kotlinTarget(scope))
+        } catch {}
+    }
+
+    func endCram(_ scope: CramScope) async {
+        do {
+            try await sdk.endCram(target: Mapping.kotlinTarget(scope))
+        } catch {}
+    }
+
+    func setCramExamDate(_ scope: CramScope, isoDate: String?) async {
+        do {
+            try await sdk.setCramExamDate(target: Mapping.kotlinTarget(scope), isoDate: isoDate)
+        } catch {}
     }
 
     func setDailyGoal(_ goal: Int) async {

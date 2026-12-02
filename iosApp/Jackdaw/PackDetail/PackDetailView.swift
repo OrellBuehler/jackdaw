@@ -164,6 +164,7 @@ struct PackDetailView: View {
                 model.beginStudy(.learn(pack: detail.pack))
             }
             practiceSection(detail, style: style)
+            cramSection(detail, style: style)
             sectionsSection(detail, style: style)
             browseRow(detail, style: style)
             if let url = detail.pack.sourceUrl {
@@ -210,6 +211,13 @@ struct PackDetailView: View {
                 }
                 .card(radius: 22)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func cramSection(_ detail: PackDetailInfo, style: PackStyle) -> some View {
+        if detail.pack.itemCount > 0 {
+            CramCard(scope: .pack(detail.pack.id), request: .cram(pack: detail.pack), style: style)
         }
     }
 

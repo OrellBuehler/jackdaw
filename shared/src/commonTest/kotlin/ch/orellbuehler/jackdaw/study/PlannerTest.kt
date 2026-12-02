@@ -7,6 +7,7 @@ import ch.orellbuehler.jackdaw.readPack
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -225,6 +226,134 @@ class PlannerTest {
         assertEquals(ExerciseType.FLIP, choose(Schedule.fresh()))
         assertEquals(ExerciseType.FLIP, choose(review(interval = 3)))
         assertEquals(ExerciseType.TYPE, choose(review(interval = 30)))
+    }
+
+    private fun cramFacet(
+        itemId: String,
+        facet: Facet = Facet.FORWARD,
+        packId: String = "test.pack",
+    ) = CramFacet(packId, itemId, facet)
+
+    private fun cram(
+        done: Set<CramFacet> = emptySet(),
+        missed: Map<CramFacet, Long> = emptyMap(),
+    ) = CramProgress(done, missed)
+
+    @Test
+    fun cramCoversEveryFacetOverSuccessiveRounds() {
+        val pack = pack(*cards(7).toTypedArray(), study = """{"reversible":true}""")
+        val done = HashSet<CramFacet>()
+        val seen = ArrayList<CramFacet>()
+        repeat(10) {
+            val plan = plan(pack, SessionConfig.cram().withSize(4), cram = cram(done))
+            if (plan.entries.isEmpty()) return@repeat
+            assertTrue(plan.entries.size <= 4)
+            assertEquals(plan.entries.size, ids(plan).toSet().size, "one facet per item per round")
+            val round = plan.entries.map { cramFacet(it.item.id, it.facet) }
+            seen += round
+            done += round
+        }
+        assertEquals(14, seen.size)
+        assertEquals(14, seen.toSet().size)
+        assertEquals(emptyList(), plan(pack, SessionConfig.cram().withSize(4), cram = cram(done)).entries.map { it.item.id })
+    }
+
+    @Test
+    fun cramRoundUsesTheDefaultSizeAndNeverLearnsOrReschedules() {
+        val pack = pack(*cards(30).toTypedArray())
+        assertEquals(20, plan(pack, SessionConfig.cram()).entries.size)
+        assertEquals(8, plan(pack, SessionConfig.cram(), defaultSize = 8).entries.size)
+        assertEquals(3, plan(pack, SessionConfig.cram().withSize(3), defaultSize = 8).entries.size)
+        val plan = plan(pack, SessionConfig.cram())
+        assertEquals(0, plan.dueCount)
+        assertEquals(0, plan.newCount)
+        val resolved = ResolvedConfig.resolve(SessionConfig.cram().withReschedule(true).withFilter(PracticeFilter.QUIZ), 20, 5)
+        assertFalse(resolved.reschedule)
+        assertEquals(PracticeFilter.ALL, resolved.filter)
+    }
+
+    @Test
+    fun cramTakesUpToAThirdMissedFacetsOldestMissFirst() {
+        val pack = pack(*cards(10).toTypedArray())
+        val progress =
+            cram(
+                done = setOf(cramFacet("c1")),
+                missed = mapOf(cramFacet("c5") to 300L, cramFacet("c3") to 100L, cramFacet("c8") to 200L, cramFacet("c9") to 400L),
+            )
+        val plan = plan(pack, SessionConfig.cram().withSize(6), cram = progress)
+        assertEquals(listOf("c3", "c8", "c2", "c4", "c6", "c7"), ids(plan))
+    }
+
+    @Test
+    fun cramFillsTheRoundWithMissedFacetsWhenNothingFreshIsLeft() {
+        val pack = pack(*cards(6).toTypedArray())
+        val progress =
+            cram(
+                done = setOf(cramFacet("c1"), cramFacet("c2")),
+                missed = mapOf(cramFacet("c3") to 30L, cramFacet("c4") to 10L, cramFacet("c5") to 20L),
+            )
+        assertEquals(listOf("c4", "c5", "c6", "c3"), ids(plan(pack, SessionConfig.cram().withSize(6), cram = progress)))
+        assertEquals(listOf("c4", "c5", "c3", "c6"), ids(plan(pack, SessionConfig.cram().withSize(10), cram = progress)))
+        assertEquals(listOf("c4", "c6", "c5"), ids(plan(pack, SessionConfig.cram().withSize(3), cram = progress)))
+    }
+
+    @Test
+    fun cramPlansWeakestFacetsFirst() {
+        val schedules =
+            mapOf(
+                key("c1") to review(interval = 30),
+                key("c2") to review(interval = 2),
+                key("c3") to Schedule.fresh().copy(state = LearningState.LEARNING, dueAt = clock.millis + 5 * minute),
+                key("c5") to review(interval = 2),
+                key("c6") to review(interval = 9),
+            )
+        val pack = loaded(readPack(packJson(*cards(6).toTypedArray())), schedules)
+        assertEquals(listOf("c3", "c4", "c2", "c5", "c6", "c1"), ids(plan(pack, SessionConfig.cram())))
+    }
+
+    @Test
+    fun cramTakesOneFacetPerItemAndTheOtherNextRound() {
+        val pack = pack(*cards(2).toTypedArray(), study = """{"reversible":true}""")
+        val first = plan(pack, SessionConfig.cram())
+        assertEquals(listOf("c1" to Facet.FORWARD, "c2" to Facet.FORWARD), first.entries.map { it.item.id to it.facet })
+        val next = plan(pack, SessionConfig.cram(), cram = cram(done = setOf(cramFacet("c1"), cramFacet("c2"))))
+        assertEquals(listOf("c1" to Facet.REVERSE, "c2" to Facet.REVERSE), next.entries.map { it.item.id to it.facet })
+    }
+
+    @Test
+    fun cramHonoursTheSection() {
+        val items =
+            arrayOf(
+                card("a1", "f", "b", ""","section":"a""""),
+                card("b1", "f", "b", ""","section":"b""""),
+                card("b2", "f", "b", ""","section":"b""""),
+                card("u1", "f", "b"),
+            )
+        val sections = """[{"id":"a","title":"A"},{"id":"b","title":"B"}]"""
+        val pack = loaded(readPack(packJson(*items, sections = sections)))
+        assertEquals(listOf("b1", "b2"), ids(plan(pack, SessionConfig.cram().withSection("b"))))
+        assertEquals(listOf("u1"), ids(plan(pack, SessionConfig.cram().withSection(""))))
+        assertEquals(4, plan(pack, SessionConfig.cram()).entries.size)
+        val progress = cram(done = setOf(cramFacet("b1")))
+        assertEquals(listOf("b2"), ids(plan(pack, SessionConfig.cram().withSection("b"), cram = progress)))
+    }
+
+    @Test
+    fun cramSpansPacksAndOrdersThemTogether() {
+        fun named(
+            id: String,
+            vararg items: String,
+            schedules: Map<FacetKey, Schedule> = emptyMap(),
+        ) = loaded(readPack(packJson(*items).replace("test.pack", id)), schedules)
+
+        val first = named("one", card("x", "f", "b"), card("y", "f", "b"), schedules = mapOf(key("x") to review(interval = 5)))
+        val second = named("two", card("x", "f", "b"), card("z", "f", "b"), schedules = mapOf(key("z") to review(interval = 1)))
+        val resolved = ResolvedConfig.resolve(SessionConfig.cram().withSize(10), 20, 5)
+        val plan = Planner.planCram(listOf(first, second), resolved, cram())
+        assertEquals(listOf("one" to "y", "two" to "x", "two" to "z", "one" to "x"), plan.entries.map { it.pack.packId to it.item.id })
+        val progress = cram(done = setOf(cramFacet("y", packId = "one")), missed = mapOf(cramFacet("x", packId = "two") to 1L))
+        val later = Planner.planCram(listOf(first, second), ResolvedConfig.resolve(SessionConfig.cram().withSize(3), 20, 5), progress)
+        assertEquals(listOf("two" to "x", "two" to "z", "one" to "x"), later.entries.map { it.pack.packId to it.item.id })
     }
 
     private fun review(

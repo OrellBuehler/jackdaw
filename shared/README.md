@@ -127,7 +127,7 @@ Updates follow spec section 4.2: same pack id replaces metadata, sections and hi
 
 `observeStats()` / `observeStats(days)` (default 91, max 730) emit `Stats`: `currentStreak` (consecutive days with at least one answer, ending today, or yesterday if nothing was answered yet today), `longestStreak`, `reviewsToday`, `correctToday`, `totalReviews`, `accuracy` (0..1, first attempts, all time), `facetsLearned` (no longer new), `facetsMastered`, `dueToday` (all packs), `dailyGoal`, `goalReached`, `activity: [DayActivity(date, epochDay, reviews, correct)]` (one entry per day, oldest first, today last, zero days included: ready for a heatmap).
 
-Every first answer in a session counts as a review (practice too). Re-asked items in the same session do not.
+Every first answer in a session counts as a review (practice and cram too). Re-asked items in the same session do not.
 
 Settings: `observeSettings()`, `settings()`, `setDailyGoal(n)` (1..1000), `setDefaultSessionSize(n)` (1..500), `setTypoTolerance(bool)`, `setTheme(ThemePreference.SYSTEM/LIGHT/DARK)`, `setOnboardingSeen(bool)`. Defaults: goal 20, session size 20, typo tolerance on, SYSTEM, onboarding not seen. `AppSettings` has the five values.
 
@@ -170,11 +170,11 @@ suspend fun previewSession(packId: String, config: SessionConfig): SessionPrevie
 suspend fun startSession(packId: String, config: SessionConfig): StudySession
 ```
 
-`SessionConfig(mode, sectionId, size, newLimit, filter, rescheduleInPractice)`; shortcuts `SessionConfig(mode)`, `SessionConfig.learn()`, `SessionConfig.practice()` and the copies `withSection(id)`, `withSize(n)`, `withNewLimit(n)`, `withFilter(f)`, `withReschedule(b)`.
+`SessionConfig(mode, sectionId, size, newLimit, filter, rescheduleInPractice)`; shortcuts `SessionConfig(mode)`, `SessionConfig.learn()`, `SessionConfig.practice()`, `SessionConfig.cram()` and the copies `withSection(id)`, `withSize(n)`, `withNewLimit(n)`, `withFilter(f)`, `withReschedule(b)`.
 
 | Field | Meaning |
 |---|---|
-| `mode` | `LEARN`: due facets first (oldest due first), then new ones, in the pack's `study.order` (sequential or random), at most `newLimit`. Exercise kind follows maturity. `PRACTICE`: any items, shuffled. |
+| `mode` | `LEARN`: due facets first (oldest due first), then new ones, in the pack's `study.order` (sequential or random), at most `newLimit`. Exercise kind follows maturity. `PRACTICE`: any items, shuffled. `CRAM`: one round of a cram run, see "Cram mode". |
 | `sectionId` | Restrict to a section (`""` = ungrouped), `null` = whole pack. |
 | `size` | Maximum number of items. `0` = the default from settings. |
 | `newLimit` | New items in `LEARN`. `-1` = the pack's `newPerSession`. |
@@ -184,6 +184,25 @@ suspend fun startSession(packId: String, config: SessionConfig): StudySession
 An empty plan (nothing due, no new items, no match) starts in `Finished` with `summary.total == 0`. Check `previewSession` first to disable the button.
 
 Exercise kind choice (cards only; every other type has exactly one kind): new facet = flip, learning or interval under 7 days = multiple choice, mature = typing, always limited to the kinds the card allows and that are feasible (choice needs 3 options, spec 7.2), with flip as the fallback. An item appears at most once per session (plus retries of wrong answers); the reverse facet of a card is introduced after its forward facet was learned.
+
+### Cram mode
+
+Cram covers every item and both directions of a card, in resumable rounds, weakest first, for one pack, one section or a group, optionally paced by an exam date. It never moves the schedule: its answers are logged like practice (`practice = 1`, `reschedule = 0`) and count for streak, stats and the daily goal. `review_log` and the sync records are unchanged.
+
+```kotlin
+CramTarget.pack(packId) / CramTarget.group(groupId)             // isGroup, id
+fun observeCram(target: CramTarget): Flow<CramStatus>
+suspend fun restartCram(target: CramTarget)
+suspend fun endCram(target: CramTarget)
+suspend fun setCramExamDate(target: CramTarget, isoDate: String?)  // "yyyy-MM-dd" or null; invalid strings are ignored
+suspend fun startGroupCram(groupId: String): StudySession
+```
+
+A **run** (`cram_run`: start time and optional exam day, per device, not synced) belongs to one pack or one group. Everything else is derived from the review log: a facet is **done** when it has a correct first answer at or after the run start (any mode, so Learn answers count), **missed** when it has answers since the start but none correct. `startSession(packId, SessionConfig.cram().withSection(id))` starts a round and creates the run if there is none (`previewSession` never writes). `startGroupCram` does the same over the group's non-archived packs; the session's `packId` is the group id, and each answer is recorded to its own pack. `setCramExamDate` on a target without a run starts one, but not for an unknown pack or group. `restartCram` starts a new run now (keeps the exam date), `endCram` forgets the run. A run is also removed with its pack (`deletePack`, `resetProgress`) or group (`deleteGroup`).
+
+`CramStatus(active, total, done, missed, startedAt, examDate, daysLeft, quotaToday, doneToday)`: `total` counts facets (both directions of reversible cards) of the whole pack or of the group's non-archived packs and is also filled when no run is active (all other numbers 0 / `null`). `examDate` is `yyyy-MM-dd`. With an exam date that is not in the past, `daysLeft = max(1, examDay - today)` and `quotaToday = ceil(openAtStartOfToday / daysLeft)`, where open at the start of today is `total` minus the facets first done before today, so the quota does not shrink while it is worked off; `doneToday` counts the facets first done today. After the exam day, or without a date, `daysLeft` and `quotaToday` are `null`. Days follow the device time zone like `Stats`.
+
+**Round plan** (size = `size`, or the settings default when 0): up to a third of the round are missed facets (oldest miss first), then facets not yet attempted in the run (new and learning ones first, then reviews by ascending interval, ties in pack order; across packs for a group), then more missed facets to fill up. One facet per item per round; the exercise kind follows the usual maturity ladder with no filter. `SessionPreview.dueCount` and `newCount` are 0 in cram, `totalCount` is the size of the round (0 when the run is complete). A wrong card is re-asked inside the round as usual, but only the first attempt is logged, so it stays open for a later round.
 
 ### StudySession
 
@@ -195,7 +214,7 @@ suspend fun submit(answer: Answer)  // Question of an auto-graded exercise -> Fe
 suspend fun selfGrade(grade: Grade) // Feedback (needsSelfGrade) -> next Question / Finished
 fun next()                          // Feedback (auto-graded) -> next Question / Finished
 fun finish()                        // any state -> Finished(abandoned = true)
-val packId: String, val mode: SessionMode
+val packId: String, val mode: SessionMode   // packId of a group cram session is the group id
 ```
 
 | State | Calls that do something | Next state |

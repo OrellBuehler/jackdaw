@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ch.orellbuehler.jackdaw.JackdawSdk
 import ch.orellbuehler.jackdaw.store.CombinePreview
+import ch.orellbuehler.jackdaw.store.CramStatus
+import ch.orellbuehler.jackdaw.store.CramTarget
 import ch.orellbuehler.jackdaw.store.ImportResult
 import ch.orellbuehler.jackdaw.store.PackDetail
 import ch.orellbuehler.jackdaw.store.PackSummary
@@ -42,6 +44,11 @@ class PackDetailViewModel(
                 }
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PackDetailState.Loading)
 
+    val cram: StateFlow<CramStatus?> =
+        sdk
+            .observeCram(CramTarget.pack(packId))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val otherPacks: StateFlow<List<PackSummary>> =
         sdk
             .observePacks()
@@ -61,6 +68,21 @@ class PackDetailViewModel(
             sdk.deletePack(packId)
             onDeleted()
         }
+    }
+
+    fun setCramExamDate(isoDate: String?) {
+        viewModelScope.launch { sdk.setCramExamDate(CramTarget.pack(packId), isoDate) }
+    }
+
+    fun restartCram(onRestarted: () -> Unit = {}) {
+        viewModelScope.launch {
+            sdk.restartCram(CramTarget.pack(packId))
+            onRestarted()
+        }
+    }
+
+    fun endCram() {
+        viewModelScope.launch { sdk.endCram(CramTarget.pack(packId)) }
     }
 
     suspend fun exportJson(): String? = sdk.exportPack(packId)

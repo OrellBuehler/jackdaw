@@ -50,6 +50,7 @@ class StudySessionTest {
                 .withNewLimit(2)
                 .withFilter(PracticeFilter.QUIZ)
                 .withReschedule(true)
+        assertEquals(SessionConfig.cram(), SessionConfig(SessionMode.CRAM))
         assertEquals(SessionConfig(SessionMode.PRACTICE, "a", 5, 2, PracticeFilter.QUIZ, true), config)
         assertEquals(0, SessionConfig.learn().size)
         assertEquals(-1, SessionConfig.learn().newLimit)
@@ -715,6 +716,51 @@ class StudySessionTest {
             assertTrue(recorder.attempts.all { it.practice && !it.reschedule })
             assertEquals(SessionMode.PRACTICE, session.finished().mode)
             assertEquals(0, session.finished().newFacets)
+        }
+
+    @Test
+    fun cramSessionsRecordAsPracticeAndNeverReschedule() =
+        runTest {
+            val session = start(*flipCards, study = flipStudy, config = SessionConfig.cram())
+            repeat(3) {
+                session.reveal()
+                session.selfGrade(Grade.GOOD)
+            }
+            assertEquals(3, recorder.attempts.size)
+            assertTrue(recorder.attempts.all { it.practice && !it.reschedule })
+            assertEquals(SessionMode.CRAM, session.finished().mode)
+            assertEquals(0, session.finished().newFacets)
+        }
+
+    @Test
+    fun cramAsksAWrongCardAgainButLogsOnlyTheFirstAttempt() =
+        runTest {
+            val session = start(*flipCards, study = flipStudy, config = SessionConfig.cram().withSize(1))
+            session.reveal()
+            session.selfGrade(Grade.AGAIN)
+            assertTrue(session.question().isRetry)
+            session.reveal()
+            session.selfGrade(Grade.GOOD)
+            assertEquals(listOf(false), recorder.attempts.map { it.correct })
+            assertEquals(1, session.finished().retries)
+        }
+
+    @Test
+    fun entriesOfSeveralPacksRecordToTheirOwnPack() =
+        runTest {
+            fun named(id: String) = loaded(readPack(packJson(card("x", "f", "b"), study = flipStudy).replace("test.pack", id)))
+
+            val first = named("one")
+            val second = named("two")
+            val resolved = ResolvedConfig.resolve(SessionConfig.cram(), 20, 5)
+            val plan = Planner.planCram(listOf(first, second), resolved, CramProgress.EMPTY)
+            val session = StudySession("group", SessionMode.CRAM, plan.entries, resolved, recorder, clock, Random(1))
+            repeat(2) {
+                session.reveal()
+                session.selfGrade(Grade.GOOD)
+            }
+            assertEquals(listOf("one", "two"), recorder.attempts.map { it.packId })
+            assertEquals("group", session.packId)
         }
 
     @Test

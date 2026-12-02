@@ -36,6 +36,7 @@ data class StudyRoute(
     val mode: String = SessionMode.LEARN.name,
     val sectionId: String? = null,
     val filter: String = PracticeFilter.ALL.name,
+    val groupId: String? = null,
 ) {
     fun toConfig(): SessionConfig =
         SessionConfig(

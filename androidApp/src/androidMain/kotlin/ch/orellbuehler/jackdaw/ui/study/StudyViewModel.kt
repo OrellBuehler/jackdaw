@@ -3,6 +3,8 @@ package ch.orellbuehler.jackdaw.ui.study
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ch.orellbuehler.jackdaw.JackdawSdk
+import ch.orellbuehler.jackdaw.store.CramStatus
+import ch.orellbuehler.jackdaw.store.CramTarget
 import ch.orellbuehler.jackdaw.store.Stats
 import ch.orellbuehler.jackdaw.study.Answer
 import ch.orellbuehler.jackdaw.study.Grade
@@ -32,6 +34,7 @@ sealed interface StudyUiState {
     data class Done(
         val summary: SessionSummary,
         val stats: Stats?,
+        val cram: CramStatus? = null,
     ) : StudyUiState
 
     data object Closed : StudyUiState
@@ -47,6 +50,7 @@ class StudyViewModel(
     private val sdk: JackdawSdk,
     private val packId: String,
     private val config: SessionConfig,
+    private val groupId: String? = null,
 ) : ViewModel() {
     private val _ui = MutableStateFlow<StudyUiState>(StudyUiState.Loading)
     val ui: StateFlow<StudyUiState> = _ui
@@ -63,23 +67,33 @@ class StudyViewModel(
 
     init {
         viewModelScope.launch {
-            sdk
-                .observePack(packId)
-                .first()
-                ?.summary
-                ?.let { _pack.value = StudyPackInfo(it.title, it.icon, it.color) }
+            if (groupId != null) {
+                sdk
+                    .observeGroups()
+                    .first()
+                    .firstOrNull { it.id == groupId }
+                    ?.let { _pack.value = StudyPackInfo(it.name, null, null) }
+            } else {
+                sdk
+                    .observePack(packId)
+                    .first()
+                    ?.summary
+                    ?.let { _pack.value = StudyPackInfo(it.title, it.icon, it.color) }
+            }
         }
         start()
     }
 
     private fun activeConfig(): SessionConfig = if (practiceInstead) config.copy(mode = SessionMode.PRACTICE) else config
 
+    private fun cramTarget(): CramTarget = if (groupId != null) CramTarget.group(groupId) else CramTarget.pack(packId)
+
     private fun start() {
         collector?.cancel()
         _ui.value = StudyUiState.Loading
         collector =
             viewModelScope.launch {
-                val started = sdk.startSession(packId, activeConfig())
+                val started = if (groupId != null) sdk.startGroupCram(groupId) else sdk.startSession(packId, activeConfig())
                 session = started
                 var step = 0
                 var previous: SessionState? = null
@@ -90,7 +104,16 @@ class StudyViewModel(
                                 when {
                                     state.summary.abandoned -> StudyUiState.Closed
                                     state.summary.total == 0 -> StudyUiState.Empty(started.mode)
-                                    else -> StudyUiState.Done(state.summary, runCatching { sdk.observeStats(1).first() }.getOrNull())
+                                    else -> {
+                                        val stats = runCatching { sdk.observeStats(1).first() }.getOrNull()
+                                        val cram =
+                                            if (state.summary.mode == SessionMode.CRAM) {
+                                                runCatching { sdk.observeCram(cramTarget()).first() }.getOrNull()
+                                            } else {
+                                                null
+                                            }
+                                        StudyUiState.Done(state.summary, stats, cram)
+                                    }
                                 }
                             else -> {
                                 val startsNewStep =

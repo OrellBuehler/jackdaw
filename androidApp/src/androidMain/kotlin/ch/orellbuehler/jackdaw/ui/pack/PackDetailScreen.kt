@@ -97,6 +97,7 @@ import ch.orellbuehler.jackdaw.store.SectionSummary
 import ch.orellbuehler.jackdaw.study.PracticeFilter
 import ch.orellbuehler.jackdaw.study.SessionMode
 import ch.orellbuehler.jackdaw.study.SessionPreview
+import ch.orellbuehler.jackdaw.ui.components.CramCard
 import ch.orellbuehler.jackdaw.ui.components.PackIconTile
 import ch.orellbuehler.jackdaw.ui.components.SlimProgressBar
 import ch.orellbuehler.jackdaw.ui.library.GroupsSheet
@@ -148,6 +149,7 @@ private fun PackDetailContent(
 ) {
     val detail = state.detail
     val summary = detail.summary
+    val cram by viewModel.cram.collectAsStateWithLifecycle()
     val scheme = MaterialTheme.colorScheme
     val dark = MaterialTheme.isDark
     val palette = remember(summary.color, scheme, dark) { packPalette(summary.color, scheme, dark) }
@@ -234,6 +236,19 @@ private fun PackDetailContent(
                         onPractice = { onStudy(SessionMode.PRACTICE, null, it) },
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
+                }
+                if (summary.itemCount > 0 && (cram?.total ?: 0) > 0) {
+                    item {
+                        CramCard(
+                            cram,
+                            onStart = { onStudy(SessionMode.CRAM, null, PracticeFilter.ALL) },
+                            onAgain = { viewModel.restartCram { onStudy(SessionMode.CRAM, null, PracticeFilter.ALL) } },
+                            onExamDate = viewModel::setCramExamDate,
+                            onRestart = { viewModel.restartCram() },
+                            onEnd = viewModel::endCram,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
                 }
                 if (detail.sections.size > 1 || detail.sections.any { !it.isUngrouped }) {
                     item {

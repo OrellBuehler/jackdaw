@@ -116,6 +116,7 @@ enum SessionAdapter {
 
     static func summary(_ s: SessionSummary) -> SummaryInfo {
         SummaryInfo(
+            mode: Mapping.studyMode(s.mode),
             total: Int(s.total),
             answered: Int(s.answered),
             correct: Int(s.correct),

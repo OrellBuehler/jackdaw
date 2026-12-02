@@ -61,6 +61,7 @@ Free, no ads, no account, no analytics, no servers of ours.
 | **Seven item types** | Flashcards (one or both directions), multiple choice, short typed answers, cloze (fill the gaps), true/false, ordering and open questions with a self-graded key point checklist |
 | **Learn**            | An SM-2 family scheduler tracks every card direction separately, asks what is due and introduces new items                                                                       |
 | **Practice**         | Drill any items (mixed, flashcards, quiz or typing) without changing the schedule                                                                                                |
+| **Cram**             | Go through every item in both directions in resumable rounds, weakest first, with an optional exam date and daily share; for a pack or a group                                   |
 | **Stats**            | Daily goal, streak, accuracy and an activity history                                                                                                                             |
 | **Add content**      | Open a `.jackdaw` file (also from Files, Mail or a chat), paste text, pick from the sample library (bundled, more on request from GitHub), or use "Create with AI"               |
 | **Packs from a link**| Add a pack from an https link, for example a public GitHub gist, and pull a newer version with "Update from link". Nothing is fetched on its own                                 |

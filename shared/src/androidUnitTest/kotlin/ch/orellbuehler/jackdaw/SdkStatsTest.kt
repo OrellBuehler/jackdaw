@@ -223,6 +223,24 @@ class SdkStatsTest {
         }
 
     @Test
+    fun cramSessionsCountForStatsButLeaveSchedulesUnchanged() =
+        runTest {
+            fixture.importOk(flipPack(cards = 3))
+            val summary = fixture.studyFlipCards("test.flip", Grade.GOOD, SessionConfig.cram())
+            assertEquals(SessionMode.CRAM, summary.mode)
+            assertEquals(3, summary.answered)
+            val pack = sdk.observePacks().first().single()
+            assertEquals(3, pack.newCount)
+            assertEquals(0.0, pack.progress)
+            assertTrue(pack.lastStudiedAt > 0)
+            val stats = sdk.observeStats().first()
+            assertEquals(3, stats.reviewsToday)
+            assertEquals(1, stats.currentStreak)
+            assertEquals(0, stats.facetsLearned)
+            assertEquals(0, stats.dueToday)
+        }
+
+    @Test
     fun practiceCanRescheduleOnRequest() =
         runTest {
             fixture.importOk(flipPack(cards = 3))
