@@ -122,6 +122,9 @@ android {
         implementation(libs.reorderable)
         implementation(libs.glance.appwidget)
         implementation(libs.glance.material3)
+        // Glance alone brings WorkManager 2.7.1 with Room 2.2.5, whose keep rules are too
+        // weak for R8: the release build then crashes at process start.
+        implementation(libs.work.runtime)
         debugImplementation(libs.compose.ui.tooling)
         testImplementation(libs.kotlin.test)
         testImplementation(libs.kotlin.test.junit)

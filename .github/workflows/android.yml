@@ -119,6 +119,81 @@ jobs:
             shared/build/reports/tests/
           retention-days: 7
 
+  # Starts the minified release build on an emulator and taps through the basics.
+  # R8 only breaks things at runtime, where no unit test or debug build looks.
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.gradle/build-cache
+          key: gradle-android-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/libs.versions.toml', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-android-${{ runner.os }}-
+
+      # Signed with a key made for this run: the build is the same as the store one
+      # except for its signature.
+      - name: Build release APK
+        env:
+          ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/smoke.jks
+          ANDROID_KEYSTORE_PASSWORD: smoke-test
+          ANDROID_KEY_ALIAS: smoke
+          ANDROID_KEY_PASSWORD: smoke-test
+        run: |
+          keytool -genkeypair -keystore "$ANDROID_KEYSTORE_FILE" -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -keypass "$ANDROID_KEY_PASSWORD" -alias "$ANDROID_KEY_ALIAS" -keyalg RSA -keysize 2048 \
+            -validity 1 -dname "CN=smoke test"
+          ./gradlew androidApp:assembleRelease
+
+      - name: Run smoke test on emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -no-boot-anim
+          script: |
+            adb install -r androidApp/build/outputs/apk/release/androidApp-release.apk
+            ./scripts/android/smoke-test.sh ${{ runner.temp }}/smoke-test
+
+      - name: Upload failed screen
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: smoke-test-failure
+          path: ${{ runner.temp }}/smoke-test
+          retention-days: 7
+          if-no-files-found: ignore
+
   coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -201,7 +276,7 @@ jobs:
   android-gate:
     if: always()
     permissions: {}
-    needs: [build, lint]
+    needs: [build, lint, smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
