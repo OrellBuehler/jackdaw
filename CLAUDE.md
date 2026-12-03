@@ -100,7 +100,7 @@ Before a release has shipped the database, regenerate `1.db`. Once users have a 
 
 ## CI and release
 
-`android.yml` and `ios.yml` gate every PR; `release.yml` ships signed builds (secrets table in the README). Actions are pinned to commit SHAs with a version comment: keep that when bumping. Signing material (`*.jks`, `*.p12`, `*.mobileprovision`) is gitignored and must never be committed. `iosApp/ExportOptions.plist` has no team id (the workflow injects it) and its profile name `Jackdaw App Store` must match the provisioning profile.
+`android.yml` and `ios.yml` gate every PR. The `smoke` job of `android.yml` runs the minified release build on an emulator (`scripts/android/smoke-test.sh`, which finds what to tap by its English text: update it when a label on that path changes); it is the only check that sees R8 problems, so read its `smoke-test-failure` artifact instead of skipping it. `release.yml` ships signed builds (secrets table in the README). Actions are pinned to commit SHAs with a version comment: keep that when bumping. Signing material (`*.jks`, `*.p12`, `*.mobileprovision`) is gitignored and must never be committed. `iosApp/ExportOptions.plist` has no team id (the workflow injects it) and its profile name `Jackdaw App Store` must match the provisioning profile.
 
 ## Git
 
