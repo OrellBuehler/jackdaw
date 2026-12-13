@@ -57,6 +57,7 @@ enum SyncAvailability: Sendable, Equatable {
     case couldNotDetermine
     case notAuthorized
     case accountChanged
+    case dataDeleted
 }
 
 struct SyncStatus: Sendable, Equatable {

@@ -87,6 +87,7 @@ private struct SyncSettingsCard: View {
         switch status.availability {
         case .unsupported: return "sync.state.unsupported"
         case .accountChanged: return "sync.state.accountChanged"
+        case .dataDeleted: return "sync.state.dataDeleted"
         default: break
         }
         if !status.isEnabled { return "sync.state.off" }
@@ -98,7 +99,7 @@ private struct SyncSettingsCard: View {
         case .temporarilyUnavailable: return "sync.state.temporary"
         case .couldNotDetermine: return "sync.state.undetermined"
         case .notAuthorized: return "sync.state.notAuthorized"
-        case .unsupported, .accountChanged: return "sync.state.unsupported"
+        case .unsupported, .accountChanged, .dataDeleted: return "sync.state.unsupported"
         }
     }
 

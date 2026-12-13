@@ -21,6 +21,7 @@ actor CloudSync: CKSyncEngineDelegate {
         static let enabled = "sync.enabled"
         static let account = "sync.account"
         static let accountChanged = "sync.accountChanged"
+        static let dataDeleted = "sync.dataDeleted"
         static let engineState = "sync.engineState"
         static let packFormat = "sync.packFormat"
         static let lastSyncedAt = "sync.lastSyncedAt"
@@ -44,6 +45,7 @@ actor CloudSync: CKSyncEngineDelegate {
     private var started = false
     private var bringingUp = false
     private var enabled = true
+    private var uploadConfirmed = false
     private var status = SyncStatus.initial
     private var listeners: [UUID: AsyncStream<SyncStatus>.Continuation] = [:]
     private var inflight: [String: Int64] = [:]
@@ -92,6 +94,8 @@ actor CloudSync: CKSyncEngineDelegate {
         status.lastError = try? await bridge.meta(Meta.lastError)
         if (try? await bridge.meta(Meta.accountChanged)) == "1" {
             status.availability = .accountChanged
+        } else if (try? await bridge.meta(Meta.dataDeleted)) == "1" {
+            status.availability = .dataDeleted
         }
         publish()
         changesTask = Task {
@@ -117,9 +121,16 @@ actor CloudSync: CKSyncEngineDelegate {
                 try? await bridge.setMeta(Meta.account, nil)
                 try? await bridge.setMeta(Meta.engineState, nil)
             }
+            if (try? await bridge.meta(Meta.dataDeleted)) == "1" {
+                // The user confirmed: this device's data is uploaded to iCloud again. Until that upload went through,
+                // a missing zone is created again like any other lost zone.
+                try? await bridge.setMeta(Meta.dataDeleted, nil)
+                uploadConfirmed = true
+            }
             publish()
             await bringUp()
         } else {
+            uploadConfirmed = false
             await tearDown()
             publish()
         }
@@ -269,6 +280,21 @@ actor CloudSync: CKSyncEngineDelegate {
         enabled = false
         status.isEnabled = false
         status.availability = .accountChanged
+        publish()
+    }
+
+    // The user deleted the app's data in the iCloud settings. Sync stays off, and nothing is uploaded again, until the
+    // user turns it back on. Like every tear down, this must not run inside an engine callback. `enabled` goes first,
+    // so that nothing brings up a new engine while the rest is saved.
+    private func pauseForDeletedData() async {
+        enabled = false
+        status.isEnabled = false
+        status.availability = .dataDeleted
+        await tearDown()
+        try? await bridge.setMeta(Meta.enabled, "0")
+        try? await bridge.setMeta(Meta.dataDeleted, "1")
+        try? await bridge.setMeta(Meta.engineState, nil)
+        try? await bridge.clearTracking()
         publish()
     }
 
@@ -555,6 +581,11 @@ actor CloudSync: CKSyncEngineDelegate {
 
     private func handleDatabaseChanges(_ changes: CKSyncEngine.Event.FetchedDatabaseChanges) async {
         for deletion in changes.deletions where deletion.zoneID == CloudRecords.zoneID {
+            if case .purged = deletion.reason, !uploadConfirmed {
+                note("zone purged by the user")
+                Task { await self.pauseForDeletedData() }
+                return
+            }
             cycleErrors.append("The iCloud data of this app was removed (\(deletion.reason)). Local data is uploaded again.")
             await recoverZone()
         }
@@ -577,6 +608,7 @@ actor CloudSync: CKSyncEngineDelegate {
     private func handleSent(_ sent: CKSyncEngine.Event.SentRecordZoneChanges, engine: CKSyncEngine) async {
         var retry: [CKSyncEngine.PendingRecordZoneChange] = []
         var zoneLost = false
+        var deletedByUser = false
         note("sent: \(sent.savedRecords.count) saved, \(sent.failedRecordSaves.count) failed")
         for record in sent.savedRecords {
             let name = record.recordID.recordName
@@ -628,6 +660,8 @@ actor CloudSync: CKSyncEngineDelegate {
                     cycleErrors.append("Merging \(name) failed:\n" + SyncErrorText.describe(error))
                     blocked.insert(name)
                 }
+            case .userDeletedZone where !uploadConfirmed:
+                deletedByUser = true
             case .zoneNotFound, .userDeletedZone:
                 zoneLost = true
             case .unknownItem:
@@ -648,6 +682,11 @@ actor CloudSync: CKSyncEngineDelegate {
                 cycleErrors.append("Sending \(name) failed:\n" + SyncErrorText.describe(failure.error))
                 blocked.insert(name)
             }
+        }
+        if deletedByUser {
+            note("zone deleted by the user")
+            Task { await self.pauseForDeletedData() }
+            return
         }
         if zoneLost {
             cycleErrors.append("The iCloud zone is missing. It is created again and local data is uploaded again.")
@@ -694,6 +733,8 @@ actor CloudSync: CKSyncEngineDelegate {
         switch ck.code {
         case .changeTokenExpired:
             await recoverByUploadingEverything(reason: "the change token expired")
+        case .userDeletedZone where !uploadConfirmed:
+            await pauseForDeletedData()
         case .zoneNotFound, .userDeletedZone:
             await recoverByUploadingEverything(reason: "the iCloud zone is gone")
         case .notAuthenticated:
@@ -731,6 +772,7 @@ actor CloudSync: CKSyncEngineDelegate {
             status.lastError = nil
             try? await bridge.setMeta(Meta.lastError, nil)
             if status.pendingCount == 0 {
+                uploadConfirmed = false
                 let now = Date()
                 status.lastSyncedAt = now
                 try? await bridge.setMeta(Meta.lastSyncedAt, String(now.timeIntervalSince1970))

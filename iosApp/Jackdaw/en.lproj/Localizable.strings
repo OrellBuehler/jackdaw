@@ -360,6 +360,7 @@
 "sync.pending.other" = "%lld changes waiting to be sent";
 "sync.state.accountChanged" = "The iCloud account changed. Turn sync on to merge this device's data into the new account.";
 "sync.state.checking" = "Checking iCloud…";
+"sync.state.dataDeleted" = "Jackdaw's data was deleted from iCloud. Sync is off and this device keeps its data. Turn sync on to upload it to iCloud again.";
 "sync.state.noAccount" = "Not signed in to iCloud. Sign in in the Settings app to sync. Jackdaw keeps working on this device.";
 "sync.state.notAuthorized" = "iCloud is not available for Jackdaw. In the Settings app, open your name, then iCloud, and make sure Jackdaw may use iCloud.";
 "sync.state.off" = "Off. This device keeps its own data.";

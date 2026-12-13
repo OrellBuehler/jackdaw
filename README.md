@@ -197,6 +197,7 @@ The app syncs with a CKSyncEngine over one zone (`JackdawZone`) of the private C
 - **What is synced**: imported packs (including their content), the whole review history (schedules are rebuilt from it, so two devices that studied offline lose nothing), deleted packs (as tombstones, so another device cannot bring them back), the daily goal and the session size. **Stays on the device**: the theme and the welcome tour.
 - **Privacy**: the data goes into the user's private iCloud database, which only the account holder can read. It is not accessible to the developer, and nothing else leaves the device.
 - **Where the controls are**: Settings has an "iCloud sync" card with an on/off switch, the last sync time, why sync is unavailable (no account, restricted, account changed, ...), a "Sync now" button and the last error in full (CloudKit error code and message). The app keeps working offline and without iCloud; changes wait in a local queue.
+- **Deleting the iCloud data**: when the user deletes Jackdaw's data in the iCloud settings (Manage Storage), sync switches itself off on each device as soon as it notices. The data stays on the device and is uploaded again only after the user turns sync back on.
 - **Simulator and CI**: sync is disabled on the simulator, in unit tests and in SwiftUI previews, because an unsigned build has no iCloud entitlement and touching CloudKit would trap. The entitlements (`iosApp/Jackdaw/Jackdaw.entitlements`) are applied to device builds only.
 
 ### Deploy the CloudKit schema (once, and after every change to the records)

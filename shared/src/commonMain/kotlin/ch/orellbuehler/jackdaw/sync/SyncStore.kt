@@ -41,7 +41,7 @@ internal class SyncStore(
         return SyncPackRecord(
             recordName = recordName,
             packId = packId,
-            source = if (live) db.packQueries.selectSource(packId).executeAsOneOrNull() else null,
+            source = if (live) packStore.source(packId) else null,
             importedAt = pack?.imported_at ?: 0L,
             contentAt = known.content_at,
             resetAt = known.reset_at,
@@ -192,7 +192,7 @@ internal class SyncStore(
         }
         val row = db.packQueries.selectPack(id).executeAsOneOrNull()
         val known = q.selectSyncPack(id).executeAsOneOrNull()
-        val localSource = if (row != null) db.packQueries.selectSource(id).executeAsOneOrNull() else null
+        val localSource = if (row != null) packStore.source(id) else null
         val local = Content(known?.content_at ?: row?.updated_at ?: 0L, localSource, row?.imported_at ?: 0L)
         val incoming = Content(remote.contentAt, remote.source, remote.importedAt)
         val winner = if (compare(incoming, local) > 0) incoming else local
