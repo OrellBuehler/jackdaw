@@ -71,8 +71,9 @@ DELETE FROM pack WHERE id = ?;
 upsertSource:
 INSERT OR REPLACE INTO pack_source (pack_id, json) VALUES (?, ?);
 
-selectSource:
-SELECT json FROM pack_source WHERE pack_id = ?;
+selectSourceChunk:
+SELECT length(CAST(json AS BLOB)) AS size, CAST(substr(CAST(json AS BLOB), 1 + 1000000 * ?, 1000000) AS BLOB) AS chunk
+FROM pack_source WHERE pack_id = ?;
 
 deleteSource:
 DELETE FROM pack_source WHERE pack_id = ?;
@@ -95,8 +96,12 @@ SELECT item_id, type FROM item WHERE pack_id = ?;
 selectItemType:
 SELECT type FROM item WHERE pack_id = ? AND item_id = ?;
 
-selectItems:
-SELECT * FROM item WHERE pack_id = ? ORDER BY position;
+selectPayloads:
+SELECT item_id, length(CAST(payload AS BLOB)) AS size, CAST(substr(CAST(payload AS BLOB), 1, 1000000) AS BLOB) AS chunk
+FROM item WHERE pack_id = ? ORDER BY position;
+
+selectPayloadChunk:
+SELECT CAST(substr(CAST(payload AS BLOB), 1 + 1000000 * ?, 1000000) AS BLOB) FROM item WHERE pack_id = ? AND item_id = ?;
 
 selectItemRows:
 SELECT item_id, position, section_id, type, title, subtitle FROM item WHERE pack_id = ? ORDER BY position;

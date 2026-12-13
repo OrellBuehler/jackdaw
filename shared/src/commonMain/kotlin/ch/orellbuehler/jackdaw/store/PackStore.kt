@@ -114,18 +114,18 @@ internal class PackStore(
             val importedAt = importedAtOverride ?: packs.selectPack(pack.id).executeAsOneOrNull()?.imported_at ?: now
             packs.upsertPack(
                 id = pack.id,
-                title = pack.title,
-                description = pack.description,
-                language = pack.language,
-                author = pack.author,
-                license = pack.license,
-                source = pack.source,
-                tags = JsonArray(pack.tags.map { JsonPrimitive(it) }).toString(),
+                title = pack.title.bounded(),
+                description = pack.description?.bounded(),
+                language = pack.language?.bounded(),
+                author = pack.author?.bounded(),
+                license = pack.license?.bounded(),
+                source = pack.source?.bounded(),
+                tags = JsonArray(pack.tags.take(MAX_TAGS).map { JsonPrimitive(it.bounded(MAX_TAG_LENGTH)) }).toString(),
                 icon = pack.icon,
                 color = pack.color,
                 revision = pack.revision?.toLong(),
-                created = pack.created,
-                updated = pack.updated,
+                created = pack.created?.bounded(),
+                updated = pack.updated?.bounded(),
                 study_order = pack.study.order.code,
                 new_per_session = pack.study.newPerSession.toLong(),
                 reversible = pack.study.reversible.toLong(),
@@ -138,7 +138,7 @@ internal class PackStore(
             packs.upsertSource(pack.id, rawJson)
             packs.deleteSections(pack.id)
             pack.sections.forEachIndexed { index, section ->
-                packs.insertSection(pack.id, section.id, index.toLong(), section.title, section.description)
+                packs.insertSection(pack.id, section.id, index.toLong(), section.title.bounded(), section.description?.bounded())
             }
             val facetsByItem =
                 reviews
@@ -285,7 +285,11 @@ internal class PackStore(
         }
     }
 
-    fun source(packId: String): String? = packs.selectSource(packId).executeAsOneOrNull()
+    fun source(packId: String): String? =
+        db.transactionWithResult {
+            val first = packs.selectSourceChunk(0, packId).executeAsOneOrNull() ?: return@transactionWithResult null
+            joined(first.size, first.chunk) { packs.selectSourceChunk(it, packId).executeAsOne().chunk }
+        }
 
     fun load(packId: String): LoadedPack? {
         val row = packs.selectPack(packId).executeAsOneOrNull() ?: return null
@@ -296,7 +300,13 @@ internal class PackStore(
                 .executeAsList()
                 .map { it.section_id }
                 .toSet()
-        val items = packs.selectItems(packId).executeAsList().mapNotNull { PackReader.readStoredItem(it.payload, study, sectionIds) }
+        val items =
+            db.transactionWithResult {
+                packs.selectPayloads(packId).executeAsList().mapNotNull { row ->
+                    val payload = joined(row.size, row.chunk) { packs.selectPayloadChunk(it, packId, row.item_id).executeAsOne() }
+                    PackReader.readStoredItem(payload, study, sectionIds)
+                }
+            }
         val schedules =
             reviews
                 .selectStates(packId)
@@ -604,6 +614,23 @@ internal class PackStore(
 }
 
 private const val RECOMPUTE_BULK_THRESHOLD = 50
+private const val MAX_TEXT_LENGTH = 20_000
+private const val MAX_TAG_LENGTH = 200
+private const val MAX_TAGS = 200
+
+private fun String.bounded(max: Int = MAX_TEXT_LENGTH): String =
+    if (length <= max) this else take(if (this[max - 1].isHighSurrogate()) max - 1 else max)
+
+private fun joined(
+    size: Long,
+    first: ByteArray,
+    chunk: (Long) -> ByteArray,
+): String {
+    if (first.size >= size) return first.decodeToString()
+    val bytes = first.copyOf(size.toInt())
+    for (start in first.size until bytes.size step first.size) chunk((start / first.size).toLong()).copyInto(bytes, start)
+    return bytes.decodeToString()
+}
 
 internal class Counts(
     val total: Int,

@@ -89,6 +89,8 @@ The text passed to `previewImport`/`importPack` is the file decoded as UTF-8 (a 
 
 `PackDetail`: `summary`, `author, license, source, tags, revision`, `newPerSession`, `randomOrder`, `sections: [SectionSummary]` (declared order, then ungrouped; each with its own counts and `progress`), `typeCounts: [TypeCount(type, count)]`, and `practiceFilters: [PracticeFilter]`, the filters that probably have content (`ALL` is always there; use `previewSession` for the exact number).
 
+The library keeps the texts of a pack and of its sections (title, description, author, ...) up to 20,000 characters each and up to 200 tags of 200 characters; anything longer is cut off there. The pack source (`exportPack`, the editor) and the items are not shortened.
+
 `ItemSummary`: `id, position, type: ItemType, sectionId, title, subtitle` (plain text, one line, max 200 chars: card front/back, question/answer, cloze text with gaps shown as "…" / filled in, true/false shows ✓ or ✗), `status` (`NEW, LEARNING, REVIEW, MASTERED`; reversible cards: worst facet), `isDue`, `facets: [FacetInfo(facet, status, intervalDays, dueAt, reps, lapses)]`.
 
 ### Importing
@@ -354,7 +356,7 @@ source ~/.sdkman/bin/sdkman-init.sh && export ANDROID_HOME=~/android-sdk
 ./gradlew shared:compileKotlinIosSimulatorArm64 shared:compileTestKotlinIosSimulatorArm64   # type-checks common + iOS code on Linux
 ```
 
-- `commonTest` has the pure logic tests (reader, markup, normalisation, scheduler, planner, session engine, every vector of `format/test-vectors.json`) and the sync tests (two simulated devices on in-memory databases, `newTestDriver()` is an expect/actual), and runs on the JVM and on iOS. `androidUnitTest` has the database tests (in-memory JDBC SQLite, fake clock and time zone, seeded `Random`).
+- `commonTest` has the pure logic tests (reader, markup, normalisation, scheduler, planner, session engine, every vector of `format/test-vectors.json`) and the sync tests (two simulated devices on in-memory databases, `newTestDriver()` is an expect/actual), and runs on the JVM and on iOS. `androidUnitTest` has the database tests (in-memory JDBC SQLite, fake clock and time zone, seeded `Random`). JDBC reads rows of any size; `CursorWindowDriver` wraps it and fails on a row over 2 MB, as a cursor window on Android does (`SdkLargePackTest`).
 - The sample packs and the test vectors are not copied anywhere: the `generateFormatResources` Gradle task turns `format/examples/*.jackdaw`, `format/prompt.txt` and `format/test-vectors.json` into Kotlin string constants under `shared/build/generated/formatResources` (compiled for every target, ignored by ktlint).
 - The database schema is version 1. `src/commonMain/sqldelight/databases/1.db` is the schema snapshot used by `verifyCommonMainJackdawDatabaseMigration`. Until the first release, regenerate it after editing a `.sq` table (`./gradlew shared:generateCommonMainJackdawDatabaseSchema`); afterwards add `1.sqm` migrations instead.
 - Unicode NFC/NFD (needed for `ignoreDiacritics` and answer comparison) is an expect/actual: `java.text.Normalizer` on Android, `NSString` canonical mapping on iOS.

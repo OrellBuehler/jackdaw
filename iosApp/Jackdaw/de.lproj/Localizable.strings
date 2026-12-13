@@ -360,6 +360,7 @@
 "sync.pending.other" = "%lld Änderungen warten auf das Senden";
 "sync.state.accountChanged" = "Der iCloud-Account hat gewechselt. Schalte die Synchronisierung ein, um die Daten dieses Geräts mit dem neuen Account zusammenzuführen.";
 "sync.state.checking" = "iCloud wird geprüft …";
+"sync.state.dataDeleted" = "Die Daten von Jackdaw wurden aus iCloud gelöscht. Die Synchronisierung ist aus und dieses Gerät behält seine Daten. Schalte sie ein, um die Daten wieder in iCloud zu laden.";
 "sync.state.noAccount" = "Nicht bei iCloud angemeldet. Melde dich in der Einstellungen-App an, um zu synchronisieren. Jackdaw funktioniert auf diesem Gerät weiter.";
 "sync.state.notAuthorized" = "iCloud ist für Jackdaw nicht verfügbar. Öffne in der Einstellungen-App deinen Namen, dann iCloud, und prüfe, ob Jackdaw iCloud verwenden darf.";
 "sync.state.off" = "Aus. Dieses Gerät behält seine eigenen Daten.";
